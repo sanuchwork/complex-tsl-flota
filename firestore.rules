@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Доступ только у перечисленных почт. Замени на реальные (маленькими буквами).
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.email in ['ВСТАВЬ_СВОЮ_ПОЧТУ'];
+    }
+    match /{document=**} {
+      allow read, write: if allowed();
+    }
+  }
+}
