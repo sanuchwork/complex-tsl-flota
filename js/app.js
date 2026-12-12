@@ -39,7 +39,7 @@
   }
   function route() {
     var h = location.hash.replace(/^#\/?/, '');
-    return SECTIONS.indexOf(h) > -1 ? h : '';
+    return h === 'import' || SECTIONS.indexOf(h) > -1 ? h : '';
   }
 
   function renderLang() {
@@ -67,7 +67,8 @@
   }
   function section(id) {
     return '<div class="page"><h1><span class="ico">' + svg(id) + '</span>' + t('s_' + id) + '</h1><p class="lead">' + t('d_' + id) + '</p>' +
-      '<div class="soon">' + t('soon') + '</div><p><a class="back" href="#/">' + t('back') + '</a></p></div>';
+      '<div class="soon">' + t('soon') + '</div>' + (id === 'fleet' ? '<p><a class="back" href="#/import">' + t('imp_link') + '</a></p>' : '') +
+      '<p><a class="back" href="#/">' + t('back') + '</a></p></div>';
   }
 
   /* ---- вход ---- */
@@ -112,6 +113,65 @@
     });
   }
 
+  /* ---- однократный импорт автопарка ---- */
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function importView() {
+    return '<div class="page"><h1><span class="ico">' + svg('fleet') + '</span>' + t('imp_title') + '</h1><p class="lead">' + t('imp_desc') + '</p>' +
+      '<p><label class="btn pick">' + t('imp_pick') + '<input id="impf" type="file" accept=".json,application/json" hidden></label></p>' +
+      '<div id="impr"></div><p><a class="back" href="#/fleet">' + t('s_fleet') + '</a></p></div>';
+  }
+  function bindImport() {
+    var inp = document.getElementById('impf'), out = document.getElementById('impr');
+    function note(k, ok) { out.innerHTML = '<p class="msg' + (ok ? ' ok' : '') + '">' + t(k) + '</p>'; }
+    function more(k) { out.insertAdjacentHTML('beforeend', '<p class="msg">' + t(k) + '</p>'); }
+    inp.addEventListener('change', function () {
+      var f = inp.files[0];
+      if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { check(rd.result); };
+      rd.onerror = function () { note('imp_file_err'); };
+      rd.readAsText(f);
+    });
+    function check(text) {
+      var data, I = window.TSL_IMPORT, fb = window.TSL_FB;
+      try { data = JSON.parse(text); } catch (e) { return note('imp_file_err'); }
+      var errs = I.validate(data), vs = Array.isArray(data.vehicles) ? data.vehicles : [];
+      var sum = I.summarize(vs), exp = data.expected || {}, same = true, seen = {};
+      Object.keys(sum).concat(Object.keys(exp)).forEach(function (k) { seen[k] = 1; });
+      var rows = Object.keys(seen).sort().map(function (k) {
+        var has = k in exp, got = sum[k] || 0, ok = !has || exp[k] === got;
+        if (!ok) same = false;
+        return '<tr' + (ok ? '' : ' class="bad"') + '><td>' + esc(k) + '</td><td>' + got + '</td><td>' + (has ? exp[k] : '—') + '</td><td>' + (has ? (ok ? '✔' : '✖') : '') + '</td></tr>';
+      });
+      var html = '<h2>' + t('imp_report') + '</h2><div class="tablewrap"><table class="rep"><tr><th>' + t('imp_c1') + '</th><th>' + t('imp_c2') + '</th><th>' + t('imp_c3') + '</th><th></th></tr>' + rows.join('') + '</table></div>';
+      if (errs.length) html += '<p class="msg">' + t('imp_errors') + '</p><ul class="errs">' + errs.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+      else html += same ? '<p class="msg ok">' + t('imp_match') + '</p>' : '<p class="msg">' + t('imp_mismatch') + '</p>';
+      out.innerHTML = html;
+      if (errs.length || !same) return;
+      if (!fb || !fb.fs) return more('imp_err');
+      fb.fs.getDoc(fb.fs.doc(fb.db, 'meta', 'import')).then(function (s) {
+        if (s.exists()) return more('imp_already');
+        out.insertAdjacentHTML('beforeend', '<p><button type="button" class="btn" id="impw">' + t('imp_write') + '</button></p><p id="impm" class="msg"></p>');
+        document.getElementById('impw').addEventListener('click', function () { write(data); });
+      }, function () { more('imp_err'); });
+    }
+    function write(data) {
+      var fb = window.TSL_FB, fs = fb.fs, b = document.getElementById('impw'), m = document.getElementById('impm');
+      if (!window.confirm(t('imp_confirm').replace('{n}', data.vehicles.length))) return;
+      b.disabled = true; m.className = 'msg'; m.textContent = t('imp_wait');
+      var batch = fs.writeBatch(fb.db);
+      data.vehicles.forEach(function (v) {
+        var d = {};
+        Object.keys(v).forEach(function (k) { d[k] = v[k]; });
+        d.updatedAt = fs.serverTimestamp();
+        batch.set(fs.doc(fb.db, 'vehicles', 'v' + v.internalNo), d);
+      });
+      batch.set(fs.doc(fb.db, 'meta', 'import'), { done: true, count: data.vehicles.length, exportedAt: data.exportedAt || '', at: fs.serverTimestamp() });
+      batch.commit().then(function () { m.className = 'msg ok'; m.textContent = t('imp_done'); },
+        function () { b.disabled = false; m.className = 'msg'; m.textContent = t('imp_err'); });
+    }
+  }
+
   function render() {
     var r = route();
     document.documentElement.lang = lang;
@@ -128,7 +188,8 @@
       return;
     }
     renderNav(r);
-    $view.innerHTML = (r ? section(r) : home()) + (dbState ? '<p class="sync">' + t('db_' + dbState) + '</p>' : '');
+    $view.innerHTML = (r === 'import' ? importView() : r ? section(r) : home()) + (dbState ? '<p class="sync">' + t('db_' + dbState) + '</p>' : '');
+    if (r === 'import') bindImport();
   }
 
   $out.innerHTML = svg('logout');
