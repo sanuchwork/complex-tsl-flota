@@ -42,7 +42,7 @@ ok(I.validate(mk({ inspectionDue: '2027-02-30' })).length > 0, 'validate: нес
 ok(I.validate({ version: 1, vehicles: [okV, Object.assign({}, okV, { internalNo: 2, plate: 'ab123' })] }).length > 0, 'validate: повтор рег. номера');
 ok(fs.readdirSync('.').every(f => !/fleet-import/i.test(f)), 'файл с данными автопарка не должен лежать в проекте (репозиторий публичный)');
 ok(/importlib/.test(sw) && /importlib/.test(fs.readFileSync('index.html', 'utf8')), 'importlib не подключён');
-['imp_link', 'imp_title', 'imp_desc', 'imp_pick', 'imp_report', 'imp_c1', 'imp_c2', 'imp_c3', 'imp_file_err', 'imp_errors', 'imp_match', 'imp_mismatch', 'imp_write', 'imp_confirm', 'imp_wait', 'imp_done', 'imp_already', 'imp_err'].forEach(k => ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
+['imp_title', 'imp_desc', 'imp_pick', 'imp_report', 'imp_c1', 'imp_c2', 'imp_c3', 'imp_file_err', 'imp_errors', 'imp_match', 'imp_mismatch', 'imp_write', 'imp_confirm', 'imp_wait', 'imp_done', 'imp_already', 'imp_err'].forEach(k => ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
 const F = ctx.window.TSL_FLEET;
 const A = { internalNo: 1, plate: 'GD1C206', driverName: 'Tomasz Drążkowski', forwarder: 'Kais', makeModel: 'Renault Master', location: 'W trasie', workStatus: '', adblue: 'ok', bodyType: 'twinkab', urgentNote: '', inspectionDue: '2099-01-01' };
 const B = { internalNo: 2, plate: 'PK 1361K', driverName: '', forwarder: 'Patryk T', makeModel: 'Opel Movano', location: 'Stezyca', workStatus: 'repair', adblue: 'missing', bodyType: 'kurnik', urgentNote: 'x', inspectionDue: '2025-08-28' };
@@ -58,4 +58,15 @@ ok(I.level('2027-01-12', T0) === 'red' && I.level('2027-01-13', T0) === 'yellow'
   'a_ok', 'a_missing', 'i_green', 'i_yellow', 'i_red', 'i_overdue', 'insp_in', 'insp_over', 'today', 'days', 'ws_repair', 'ws_service', 'ws_ready', 'ws_none', 'ts_yes', 'ts_no', 'ts_na', 'dep_none',
   'l_driver', 'l_fwd', 'l_loc', 'l_status', 'l_dep', 'l_insp', 'l_tacho', 'l_parts', 'l_notes', 'l_urgent', 'l_no', 'l_photo'].forEach(k => ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
 ok(/fleetlib/.test(sw) && /fleetlib/.test(fs.readFileSync('index.html', 'utf8')), 'fleetlib не подключён');
+ok(!/href="#\/import"/.test(app), 'в интерфейсе не должно быть ссылки на импорт');
+ok(app.includes("blaszak_winda: 'Blaszak + winda'") && /blaszak_winda/.test(fs.readFileSync('js/importlib.js', 'utf8')), 'класс Blaszak + winda не добавлен');
+ok(/\.cards\{[^}]*grid-template-columns:minmax\(0,1fr\)/.test(css) && /min-width:640px\)\{\.cards\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/.test(css), 'сетка карточек: 1 колонка, от 640px 2 колонки');
+ok(!/imp_link/.test(app) && !/imp_link/.test(fs.readFileSync('js/i18n.js', 'utf8')), 'остатки кнопки импорта (imp_link)');
+const P = ctx.window.TSL_PHOTO, ph = fs.readFileSync('js/photolib.js', 'utf8');
+ctx.window.TSL_PHOTO = undefined; vm.runInContext(ph, ctx); const P2 = ctx.window.TSL_PHOTO;
+ok(P2.isSafe('data:image/jpeg;base64,AAAA') && !P2.isSafe('javascript:alert(1)') && !P2.isSafe('data:image/svg+xml;base64,AAAA') && !P2.isSafe('data:image/jpeg;base64,AA"onerror="x') && !P2.isSafe(null), 'photolib: проверка адреса картинки');
+ok(P2.fitSize(4000, 3000, 1280).w === 1280 && P2.fitSize(4000, 3000, 1280).h === 960 && P2.fitSize(300, 200, 1280).w === 300, 'photolib: размеры');
+ok(!/firebase-storage/.test(fb) && !/firebase-storage/.test(app), 'фото не должны использовать Firebase Storage (платный тариф)');
+ok(/photolib/.test(sw) && /photolib/.test(fs.readFileSync('index.html', 'utf8')), 'photolib не подключён');
+['ph_add', 'ph_replace', 'ph_del', 'ph_wait', 'ph_done', 'ph_deleted', 'ph_confirm_del', 'ph_format', 'ph_big', 'ph_err'].forEach(k => ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
 console.log(bad ? bad + ' проблем(а)' : 'ВСЁ В ПОРЯДКЕ'); process.exit(bad ? 1 : 0);

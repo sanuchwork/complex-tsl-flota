@@ -2,7 +2,7 @@
 (function (g) {
   var ENUM = {
     adblue: ['ok', 'missing'], tachoSeal: ['yes', 'no', 'na'], workStatus: ['', 'repair', 'service', 'ready'],
-    bodyType: ['twinkab', 'twinkab_winda', 'kurnik', 'blaszak', 'ciezarowka']
+    bodyType: ['twinkab', 'twinkab_winda', 'kurnik', 'blaszak', 'blaszak_winda', 'ciezarowka']
   };
   var REQ = ['internalNo', 'plate', 'makeModel', 'driverName', 'location', 'workStatus', 'notes', 'urgentNote', 'bodyType', 'forwarder',
     'onboardParts', 'plannedDeparture', 'noDeparture', 'adblue', 'inspectionDue', 'tachoSeal'];

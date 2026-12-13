@@ -24,7 +24,7 @@
   var lang = getLang();
   var user;            // undefined = ещё проверяем вход, null = не вошли, объект = вошли
   var dbState = '', failed = false, draftEmail = '';
-  var fleet = [], fleetState = '', unsub = null;   // fleetState: '' = грузим, 'ok', 'error'
+  var fleet = [], fleetState = '', unsub = null, photoCache = {};   // fleetState: '' = грузим, 'ok', 'error'
 
   function getLang() {
     try { var s = localStorage.getItem('tsl.lang'); if (LANGS.indexOf(s) > -1) return s; } catch (e) {}
@@ -79,8 +79,7 @@
   }
   function section(id) {
     return '<div class="page"><h1><span class="ico">' + svg(id) + '</span>' + t('s_' + id) + '</h1><p class="lead">' + t('d_' + id) + '</p>' +
-      '<div class="soon">' + t('soon') + '</div>' + (id === 'fleet' ? '<p><a class="back" href="#/import">' + t('imp_link') + '</a></p>' : '') +
-      '<p><a class="back" href="#/">' + t('back') + '</a></p></div>';
+      '<div class="soon">' + t('soon') + '</div>' +       '<p><a class="back" href="#/">' + t('back') + '</a></p></div>';
   }
 
   /* ---- вход ---- */
@@ -126,7 +125,7 @@
   }
 
   /* ---- автопарк: список, карточки, карточка машины ---- */
-  var BODY = { twinkab: 'Twinkab', twinkab_winda: 'Twinkab + winda', kurnik: 'Kurnik', blaszak: 'Blaszak', ciezarowka: 'Ciężarówka' };
+  var BODY = { twinkab: 'Twinkab', twinkab_winda: 'Twinkab + winda', kurnik: 'Kurnik', blaszak: 'Blaszak', blaszak_winda: 'Blaszak + winda', ciezarowka: 'Ciężarówka' };
   var fl = { q: '', open: false, sort: 'no', view: loadView(), f: {} };
   function loadView() {
     try { var s = localStorage.getItem('tsl.view'); if (s === 'cards' || s === 'list') return s; } catch (e) {}
@@ -167,7 +166,7 @@
       '<div class="drv">' + driverText(v) + '</div>' + chips(v) + '</a>';
   }
   function card(v) {
-    return '<a class="card" href="#/fleet/' + v.id + '"><div class="ph">' + svg('fleet') + '</div><div class="cb">' + (v.urgentNote ? urgentBox(v) : '') +
+    return '<a class="card" href="#/fleet/' + v.id + '">' + cardPhoto(v) + '<div class="cb">' + (v.urgentNote ? urgentBox(v) : '') +
       '<div><b class="plate">' + esc(v.plate) + '</b><div class="mm">' + esc(v.makeModel) + ' · ' + esc(BODY[v.bodyType] || '') + '</div></div>' +
       '<div class="drv">' + driverText(v) + '</div>' + chips(v) + '</div></a>';
   }
@@ -182,7 +181,7 @@
     var head = '<div class="page"><h1><span class="ico">' + svg('fleet') + '</span>' + t('s_fleet') + '</h1>';
     if (fleetState === '') return head + '<div class="splash"><p>' + t('loading') + '</p></div></div>';
     if (fleetState === 'error') return head + '<p class="msg">' + t('f_error') + '</p></div>';
-    if (!fleet.length) return head + '<p class="lead">' + t('f_nodata') + '</p><p><a class="back" href="#/import">' + t('imp_link') + '</a></p></div>';
+    if (!fleet.length) return head + '<p class="lead">' + t('f_nodata') + '</p></div>';
     var body = Object.keys(BODY).filter(function (k) { return fleet.some(function (v) { return v.bodyType === k; }); }).map(function (k) { return [k, BODY[k]]; });
     var bar = '<div class="bar"><label class="search">' + svg('search') + '<input id="fq" type="search" autocomplete="off" placeholder="' + esc(t('f_search')) + '"></label>' +
       '<div class="seg" role="group" aria-label="' + esc(t('f_view')) + '"><button type="button" data-view="list" aria-pressed="false">' + svg('list') + '<span>' + t('f_list') + '</span></button>' +
@@ -195,7 +194,7 @@
       sel('body', t('f_body'), body) + sel('fwd', t('f_fwd'), uniq('forwarder')) +
       '<label class="fsel"><span>' + t('f_sort') + '</span><select id="fsort">' + opt('no', t('f_sort_no'), fl.sort) + opt('insp', t('f_sort_insp'), fl.sort) + '</select></label>' +
       chk('urgent', t('f_urgent')) + chk('nodriver', t('f_nodriver')) + '<button type="button" class="link" id="freset">' + t('f_reset') + '</button></div>';
-    return head + bar + panel + '<p class="count" id="fcount"></p><div id="fl"></div><p class="foot"><a class="back" href="#/import">' + t('imp_link') + '</a></p></div>';
+    return head + bar + panel + '<p class="count" id="fcount"></p><div id="fl"></div></div>';
   }
   function syncView() {
     document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === fl.view)); });
@@ -242,11 +241,69 @@
     function kv(label, html) { return '<div class="kv"><dt>' + label + '</dt><dd>' + (html || '<span class="mut">—</span>') + '</dd></div>'; }
     var dep = v.noDeparture ? esc(t('dep_none')) : v.plannedDeparture ? esc(dt(v.plannedDeparture)) : '';
     return '<div class="page vehicle">' + back + (v.urgentNote ? urgentBox(v) : '') +
-      '<div class="vh"><div class="ph big">' + svg('fleet') + '<span>' + t('l_photo') + '</span></div><div><h1 class="plate">' + esc(v.plate) + '</h1><p class="lead">' + esc(v.makeModel) + ' · ' + esc(BODY[v.bodyType] || '') + '</p>' + chips(v) + '</div></div>' +
+      '<div class="vh"><div class="phcol">' + bigPhoto(v) + photoControls(v) + '</div><div><h1 class="plate">' + esc(v.plate) + '</h1><p class="lead">' + esc(v.makeModel) + ' · ' + esc(BODY[v.bodyType] || '') + '</p>' + chips(v) + '</div></div>' +
       '<dl class="kvs">' + kv(t('l_driver'), esc(v.driverName)) + kv(t('l_fwd'), esc(v.forwarder)) + kv(t('l_loc'), esc(v.location)) +
       kv(t('l_status'), v.workStatus ? esc(t('ws_' + v.workStatus)) : '') + kv(t('l_dep'), dep) + kv('AdBlue', esc(t(v.adblue === 'ok' ? 'a_ok' : 'a_missing'))) +
       kv(t('l_insp'), v.inspectionDue ? esc(dt(v.inspectionDue)) : '') + kv(t('l_tacho'), esc(t('ts_' + v.tachoSeal))) + kv(t('l_parts'), esc(v.onboardParts)) +
       kv(t('l_notes'), esc(v.notes)) + kv(t('l_no'), esc(v.internalNo)) + '</dl></div>';
+  }
+
+  /* ---- фото автомобиля: добавить, заменить, удалить ---- */
+  function hasPhoto(v) { return window.TSL_PHOTO.isSafe(v.photoThumb); }
+  function cardPhoto(v) {
+    return '<div class="ph' + (hasPhoto(v) ? ' hasimg' : '') + '">' + (hasPhoto(v) ? '<img src="' + esc(v.photoThumb) + '" alt="" loading="lazy">' : svg('fleet')) + '</div>';
+  }
+  function bigPhoto(v) {
+    return hasPhoto(v) ? '<div class="ph big hasimg"><img id="vph" src="' + esc(v.photoThumb) + '" alt="' + esc(v.plate) + '"></div>'
+      : '<div class="ph big">' + svg('fleet') + '<span>' + t('l_photo') + '</span></div>';
+  }
+  function photoControls(v) {
+    return '<div class="pctl"><input id="pf" type="file" accept="image/*" hidden><button type="button" class="btn small" id="padd">' + t(hasPhoto(v) ? 'ph_replace' : 'ph_add') + '</button>' +
+      (hasPhoto(v) ? '<button type="button" class="link" id="pdel">' + t('ph_del') + '</button>' : '') + '<p id="pmsg" class="msg" role="status"></p></div>';
+  }
+  function pstat(k, ok) { var m = document.getElementById('pmsg'); if (m) { m.className = 'msg' + (ok ? ' ok' : ''); m.textContent = k ? t(k) : ''; } }
+  function pbusy(b) { ['padd', 'pdel'].forEach(function (x) { var el = document.getElementById(x); if (el) el.disabled = b; }); }
+  function loadFull(id, v) {
+    var img = document.getElementById('vph'), fb = window.TSL_FB, c = photoCache[id];
+    if (!img || !hasPhoto(v)) return;
+    if (c && c.thumb === v.photoThumb) { img.src = c.url; return; }
+    fb.fs.getDoc(fb.fs.doc(fb.db, 'photos', id)).then(function (s) {
+      var u = s.exists() ? s.data().dataUrl : '', cur = document.getElementById('vph');
+      if (!window.TSL_PHOTO.isSafe(u)) return;
+      photoCache[id] = { thumb: v.photoThumb, url: u };
+      if (cur) cur.src = u;
+    }, function () {});
+  }
+  function bindVehicle(id) {
+    var v = fleet.filter(function (x) { return x.id === id; })[0], inp = document.getElementById('pf');
+    if (!v || !inp) return;
+    var fb = window.TSL_FB, fs = fb.fs;
+    function fail(e) { pbusy(false); pstat(e && e.code === 'format' ? 'ph_format' : e && e.code === 'big' ? 'ph_big' : 'ph_err'); }
+    document.getElementById('padd').addEventListener('click', function () { inp.click(); });
+    inp.addEventListener('change', function () {
+      var f = inp.files && inp.files[0];
+      inp.value = '';
+      if (!f) return;
+      pbusy(true); pstat('ph_wait');
+      window.TSL_PHOTO.compress(f).then(function (r) {
+        var b = fs.writeBatch(fb.db);
+        b.update(fs.doc(fb.db, 'vehicles', id), { photoThumb: r.thumb, photoUpdatedAt: fs.serverTimestamp() });
+        b.set(fs.doc(fb.db, 'photos', id), { vehicleId: id, plate: v.plate, dataUrl: r.full, updatedAt: fs.serverTimestamp() });
+        photoCache[id] = { thumb: r.thumb, url: r.full };
+        return b.commit();
+      }).then(function () { pbusy(false); pstat('ph_done', true); }, fail);
+    });
+    var del = document.getElementById('pdel');
+    if (del) del.addEventListener('click', function () {
+      if (!window.confirm(t('ph_confirm_del'))) return;
+      pbusy(true); pstat('ph_wait');
+      var b = fs.writeBatch(fb.db);
+      b.update(fs.doc(fb.db, 'vehicles', id), { photoThumb: fs.deleteField(), photoUpdatedAt: fs.deleteField() });
+      b.delete(fs.doc(fb.db, 'photos', id));
+      delete photoCache[id];
+      b.commit().then(function () { pbusy(false); pstat('ph_deleted', true); }, fail);
+    });
+    loadFull(id, v);
   }
 
   /* ---- однократный импорт автопарка ---- */
@@ -317,6 +374,7 @@
     $out.hidden = !user;
     $out.setAttribute('aria-label', t('logout'));
     $out.title = t('logout');
+    $view.className = user && (r === 'fleet' || r.indexOf('fleet/') === 0) ? 'wide' : '';
     if (!user) {
       $nav.innerHTML = '';
       $view.innerHTML = user === undefined ? (failed ? failView() : splash()) : loginView();
@@ -327,6 +385,7 @@
     $view.innerHTML = (r === 'import' ? importView() : r === 'fleet' ? fleetView() : r.indexOf('fleet/') === 0 ? vehicleView(r.slice(6)) : r ? section(r) : home()) + (dbState ? '<p class="sync">' + t('db_' + dbState) + '</p>' : '');
     if (r === 'import') bindImport();
     if (r === 'fleet') bindFleet();
+    if (r.indexOf('fleet/') === 0) bindVehicle(r.slice(6));
   }
 
   $out.innerHTML = svg('logout');
