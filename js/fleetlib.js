@@ -21,7 +21,7 @@
   }
   function sorted(list, key) {
     return list.slice().sort(function (a, b) {
-      if (key === 'insp' && a.inspectionDue !== b.inspectionDue) return a.inspectionDue < b.inspectionDue ? -1 : 1;
+      if (key === 'insp') { var x = a.inspectionDue || '9999', y = b.inspectionDue || '9999'; if (x !== y) return x < y ? -1 : 1; }
       return a.internalNo - b.internalNo;
     });
   }

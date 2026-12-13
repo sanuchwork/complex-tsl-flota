@@ -69,4 +69,11 @@ ok(P2.fitSize(4000, 3000, 1280).w === 1280 && P2.fitSize(4000, 3000, 1280).h ===
 ok(!/firebase-storage/.test(fb) && !/firebase-storage/.test(app), 'фото не должны использовать Firebase Storage (платный тариф)');
 ok(/photolib/.test(sw) && /photolib/.test(fs.readFileSync('index.html', 'utf8')), 'photolib не подключён');
 ['ph_add', 'ph_replace', 'ph_del', 'ph_wait', 'ph_done', 'ph_deleted', 'ph_confirm_del', 'ph_format', 'ph_big', 'ph_err'].forEach(k => ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
+['e_edit', 'e_save', 'e_cancel', 'e_saved', 'e_nochange', 'e_err', 'e_confirm_cancel', 'e_req_plate', 'e_req_insp', 'e_dup', 'e_sec_main', 'e_sec_state', 'e_sec_docs', 'e_sec_notes', 'l_plate', 'l_model', 'l_body', 'h_title', 'h_empty']
+  .forEach(k => ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
+ok(/getDocs/.test(fb) && /orderBy/.test(fb) && app.includes("'history'"), 'история изменений не подключена');
+['a_add', 'a_title', 'a_save', 'a_added', 'a_unset', 'e_no', 'e_dup_arch', 'h_created', 'f_archive', 'f_back_active', 'ar_btn', 'ar_title', 'ar_text', 'ar_reason', 'ar_note', 'ar_pick', 'ar_req', 'ar_confirm',
+  'ar_sold', 'ar_scrapped', 'ar_accident', 'ar_other', 'ar_done', 'ar_banner', 'ar_active', 'ar_restore', 'ar_restore_confirm', 'ar_restored', 'l_archive'].forEach(k => ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
+ok(!/\.delete\(\s*fs\.doc\([^)]*'vehicles'/.test(app) && !/b\.delete\([^)]*vehicles/.test(app), 'автомобили не должны удаляться из базы (только архив)');
+ok(app.includes('archived: true') && app.includes('archived: del'), 'архив и возврат не подключены');
 console.log(bad ? bad + ' проблем(а)' : 'ВСЁ В ПОРЯДКЕ'); process.exit(bad ? 1 : 0);

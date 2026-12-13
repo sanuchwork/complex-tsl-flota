@@ -160,3 +160,32 @@ main.wide{width:100%}
 .pctl .msg{flex-basis:100%;margin:0}
 .btn.small{min-height:44px;padding:0 16px;font-size:15px}
 @media(min-width:900px){.vh{grid-template-columns:340px 1fr}}
+
+.field select,.field textarea{border:1px solid #C9C3C2;border-radius:12px;font:400 16px Inter,system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+.field select{min-height:48px;padding:0 10px}
+.field textarea{min-height:84px;padding:10px 14px;line-height:1.4;resize:vertical}
+.field select:focus-visible,.field textarea:focus-visible{outline:3px solid #E58A92;outline-offset:1px;border-color:var(--red)}
+.field .chk{font-weight:400;margin-top:2px}
+.field .chk input{min-height:0;padding:0;border:0}
+.ebar{margin:10px 0 0}
+.eform{display:grid;gap:14px}
+.esec{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px}
+.esec h2{margin:0 0 2px;font:600 16px Montserrat,Inter,sans-serif;grid-column:1/-1}
+.ebtns{display:flex;align-items:center;gap:12px}
+.hist{margin-top:16px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:4px 16px}
+.hist summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.hbox{padding-bottom:8px;font-size:14px}
+.he{padding:10px 0;border-top:1px solid var(--line)}
+.he ul{margin:4px 0 0;padding-left:18px}
+.hd{font-size:13px;color:var(--mut)}
+@media(min-width:700px){.esec{grid-template-columns:repeat(2,1fr)}.esec .wide{grid-column:1/-1}}
+
+.phead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.pact{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.btn.danger{background:var(--paper);color:#B3261E;border:1px solid #B3261E}
+.btn.danger.solid{background:#B3261E;color:#fff}
+.dz{margin:20px 0 0}
+.archbox{margin:8px 0 14px;padding:12px 14px;border:1px solid #C9C3C2;border-left:5px solid #6B6461;border-radius:10px;background:#F1EEED;display:grid;gap:8px;justify-items:start}
+.archbox p{margin:0;font-size:14px;color:var(--mut)}
+.archp{margin-top:16px;border-color:#E6B3AE}

@@ -50,7 +50,7 @@
   function route() {
     var h = location.hash.replace(/^#\/?/, '');
     var p = h.split('/');
-    if (p[0] === 'fleet' && /^v\d+$/.test(p[1] || '')) return 'fleet/' + p[1];
+    if (p[0] === 'fleet' && (p[1] === 'new' || /^v\d+$/.test(p[1] || ''))) return 'fleet/' + p[1];
     return h === 'import' || SECTIONS.indexOf(h) > -1 ? h : '';
   }
 
@@ -70,7 +70,7 @@
     return '<a class="tile" href="#/' + id + '"><span class="ico">' + svg(id) + '</span><b>' + t('s_' + id) + '</b><span class="desc">' + t('d_' + id) + '</span></a>';
   }
   function home() {
-    var n = fleetState === 'ok' ? fleet.length : C.fleetCount, y = years();
+    var n = fleetState === 'ok' ? fleet.filter(function (v) { return !v.archived; }).length : C.fleetCount, y = years();
     var since = t('sinceYear').replace('{y}', C.founded.split('-')[0]);
     return '<section class="hero"><div class="id"><img src="icons/emblem-white.png" alt=""><div><h1>' + C.name + '</h1><p>' + C.slogan + '</p></div></div>' +
       '<div class="stats"><div><div class="num">' + n + '</div><small>' + plural(n, t('cars')) + ' ' + t('inFleet') + '</small></div>' +
@@ -126,7 +126,7 @@
 
   /* ---- автопарк: список, карточки, карточка машины ---- */
   var BODY = { twinkab: 'Twinkab', twinkab_winda: 'Twinkab + winda', kurnik: 'Kurnik', blaszak: 'Blaszak', blaszak_winda: 'Blaszak + winda', ciezarowka: 'Ciężarówka' };
-  var fl = { q: '', open: false, sort: 'no', view: loadView(), f: {} };
+  var fl = { q: '', open: false, arch: false, sort: 'no', view: loadView(), f: {} };
   function loadView() {
     try { var s = localStorage.getItem('tsl.view'); if (s === 'cards' || s === 'list') return s; } catch (e) {}
     return 'list';
@@ -139,10 +139,11 @@
       fleetState = 'ok'; refreshFleet();
     }, function () { fleetState = 'error'; refreshFleet(); });
   }
-  function stopFleet() { if (unsub) unsub(); unsub = null; fleet = []; fleetState = ''; }
+  function stopFleet() { if (unsub) unsub(); unsub = null; fleet = []; fleetState = ''; editId = null; draft = null; archId = null; archDraft = null; }
   function refreshFleet() {
     if (!user) return;
     var r = route();
+    if ((editId || archId) && (r === 'fleet/' + editId || r === 'fleet/' + archId)) return;   // не стираем форму
     if (r === 'fleet' && document.activeElement && document.activeElement.id === 'fq') paintFleet();   // не мешаем набирать поиск
     else if (r === '' || r.indexOf('fleet') === 0) render();
   }
@@ -154,10 +155,10 @@
     txt = L === 'overdue' ? t('insp_over').replace('{n}', daysText(-n)) : n === 0 ? t('today') : t('insp_in').replace('{n}', daysText(n));
     return chip({ green: 'ok', yellow: 'warn', red: 'bad', overdue: 'over' }[L], L === 'overdue' || L === 'red' ? 'alert' : 'clock', t('f_insp') + ': ' + txt);
   }
-  function adblueChip(v) { return v.adblue === 'ok' ? chip('ok', 'check', t('a_ok')) : chip('warn', 'alert', t('a_missing')); }
+  function adblueChip(v) { return v.adblue === 'ok' ? chip('ok', 'check', t('a_ok')) : v.adblue === 'missing' ? chip('warn', 'alert', t('a_missing')) : chip('', 'alert', t('a_unset')); }
   function locChip(v) { return chip('', 'pin', v.location || '—'); }
   function statusChip(v) { return v.workStatus ? chip('', 'wrench', t('ws_' + v.workStatus)) : ''; }
-  function chips(v) { return '<div class="chips">' + locChip(v) + statusChip(v) + adblueChip(v) + inspChip(v) + '</div>'; }
+  function chips(v) { return '<div class="chips">' + (v.archived ? chip('warn', 'alert', archLabel(v)) : '') + locChip(v) + statusChip(v) + adblueChip(v) + inspChip(v) + '</div>'; }
   function urgentBox(v) { return '<div class="urgent">' + svg('alert') + '<div><b>' + t('l_urgent') + '</b><p>' + esc(v.urgentNote) + '</p></div></div>'; }
   function driverText(v) { return v.driverName ? esc(v.driverName) : '<span class="mut">—</span>'; }
   function row(v) {
@@ -178,10 +179,14 @@
   function uniq(key) { var s = {}; fleet.forEach(function (v) { if (v[key]) s[v[key]] = 1; }); return Object.keys(s).sort().map(function (x) { return [x, x]; }); }
   function chk(key, label) { return '<label class="chk"><input type="checkbox" data-f="' + key + '"' + (fl.f[key] ? ' checked' : '') + '>' + label + '</label>'; }
   function fleetView() {
-    var head = '<div class="page"><h1><span class="ico">' + svg('fleet') + '</span>' + t('s_fleet') + '</h1>';
+    var arN = fleet.filter(function (v) { return v.archived; }).length;
+    if (fl.arch && !arN) fl.arch = false;
+    var head = '<div class="page"><div class="phead"><h1><span class="ico">' + svg('fleet') + '</span>' + t(fl.arch ? 'f_archive' : 's_fleet') + '</h1><div class="pact">' +
+      (fl.arch ? '<button type="button" class="btn small" id="farch">' + t('f_back_active') + '</button>'
+        : '<a class="btn small" href="#/fleet/new" id="fadd">+ ' + t('a_add') + '</a>' + (arN ? '<button type="button" class="link" id="farch">' + t('f_archive') + ' (' + arN + ')</button>' : '')) + '</div></div>' + flashHtml();
     if (fleetState === '') return head + '<div class="splash"><p>' + t('loading') + '</p></div></div>';
     if (fleetState === 'error') return head + '<p class="msg">' + t('f_error') + '</p></div>';
-    if (!fleet.length) return head + '<p class="lead">' + t('f_nodata') + '</p></div>';
+    if (!shown().length && !fl.arch) return head + '<p class="lead">' + t('f_nodata') + '</p></div>';
     var body = Object.keys(BODY).filter(function (k) { return fleet.some(function (v) { return v.bodyType === k; }); }).map(function (k) { return [k, BODY[k]]; });
     var bar = '<div class="bar"><label class="search">' + svg('search') + '<input id="fq" type="search" autocomplete="off" placeholder="' + esc(t('f_search')) + '"></label>' +
       '<div class="seg" role="group" aria-label="' + esc(t('f_view')) + '"><button type="button" data-view="list" aria-pressed="false">' + svg('list') + '<span>' + t('f_list') + '</span></button>' +
@@ -202,14 +207,16 @@
   function paintFleet() {
     var out = document.getElementById('fl');
     if (!out) return;
-    var F = window.TSL_FLEET, list = F.sorted(fleet.filter(function (v) { return F.matches(v, fl); }), fl.sort), n = 0;
+    var F = window.TSL_FLEET, base = shown(), list = F.sorted(base.filter(function (v) { return F.matches(v, fl); }), fl.sort), n = 0;
     Object.keys(fl.f).forEach(function (k) { if (fl.f[k]) n++; });
     document.getElementById('fbadge').textContent = n ? String(n) : '';
-    document.getElementById('fcount').textContent = t('f_count').replace('{n}', list.length).replace('{m}', fleet.length);
+    document.getElementById('fcount').textContent = t('f_count').replace('{n}', list.length).replace('{m}', base.length);
     out.className = fl.view === 'cards' ? 'cards' : 'rows';
     out.innerHTML = list.length ? list.map(fl.view === 'cards' ? card : row).join('') : '<p class="lead">' + t('f_empty') + '</p>';
   }
   function bindFleet() {
+    var fa = document.getElementById('farch');
+    if (fa) fa.addEventListener('click', function () { fl.arch = !fl.arch; render(); });
     var q = document.getElementById('fq');
     if (!q) return;
     q.value = fl.q;
@@ -240,12 +247,12 @@
     function dt(iso) { var p = iso.split('-').map(Number); return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(p[0], p[1] - 1, p[2])); }
     function kv(label, html) { return '<div class="kv"><dt>' + label + '</dt><dd>' + (html || '<span class="mut">—</span>') + '</dd></div>'; }
     var dep = v.noDeparture ? esc(t('dep_none')) : v.plannedDeparture ? esc(dt(v.plannedDeparture)) : '';
-    return '<div class="page vehicle">' + back + (v.urgentNote ? urgentBox(v) : '') +
-      '<div class="vh"><div class="phcol">' + bigPhoto(v) + photoControls(v) + '</div><div><h1 class="plate">' + esc(v.plate) + '</h1><p class="lead">' + esc(v.makeModel) + ' · ' + esc(BODY[v.bodyType] || '') + '</p>' + chips(v) + '</div></div>' +
-      '<dl class="kvs">' + kv(t('l_driver'), esc(v.driverName)) + kv(t('l_fwd'), esc(v.forwarder)) + kv(t('l_loc'), esc(v.location)) +
-      kv(t('l_status'), v.workStatus ? esc(t('ws_' + v.workStatus)) : '') + kv(t('l_dep'), dep) + kv('AdBlue', esc(t(v.adblue === 'ok' ? 'a_ok' : 'a_missing'))) +
-      kv(t('l_insp'), v.inspectionDue ? esc(dt(v.inspectionDue)) : '') + kv(t('l_tacho'), esc(t('ts_' + v.tachoSeal))) + kv(t('l_parts'), esc(v.onboardParts)) +
-      kv(t('l_notes'), esc(v.notes)) + kv(t('l_no'), esc(v.internalNo)) + '</dl></div>';
+    return '<div class="page vehicle">' + back + flashHtml() + archBanner(v) + (v.urgentNote ? urgentBox(v) : '') +
+      '<div class="vh"><div class="phcol">' + bigPhoto(v) + (editId === id ? '' : photoControls(v)) + '</div><div><h1 class="plate">' + esc(v.plate) + '</h1><p class="lead">' + esc(v.makeModel) + ' · ' + esc(BODY[v.bodyType] || '') + '</p>' + chips(v) + (editId === id ? '' : '<p class="ebar"><button type="button" class="btn small" id="ebtn">' + t('e_edit') + '</button></p>') + '</div></div>' +
+      (editId === id ? editForm() : '<dl class="kvs">' + kv(t('l_driver'), esc(v.driverName)) + kv(t('l_fwd'), esc(v.forwarder)) + kv(t('l_loc'), esc(v.location)) +
+      kv(t('l_status'), v.workStatus ? esc(t('ws_' + v.workStatus)) : '') + kv(t('l_dep'), dep) + kv('AdBlue', v.adblue ? esc(t(v.adblue === 'ok' ? 'a_ok' : 'a_missing')) : '') +
+      kv(t('l_insp'), v.inspectionDue ? esc(dt(v.inspectionDue)) : '') + kv(t('l_tacho'), v.tachoSeal ? esc(t('ts_' + v.tachoSeal)) : '') + kv(t('l_parts'), esc(v.onboardParts)) +
+      kv(t('l_notes'), esc(v.notes)) + kv(t('l_no'), esc(v.internalNo)) + '</dl>' + historyBlock() + archBlock(v)) + '</div>';
   }
 
   /* ---- фото автомобиля: добавить, заменить, удалить ---- */
@@ -304,6 +311,213 @@
       b.commit().then(function () { pbusy(false); pstat('ph_deleted', true); }, fail);
     });
     loadFull(id, v);
+  }
+
+  /* ---- редактирование карточки автомобиля ---- */
+  var FIELDS = ['plate', 'makeModel', 'bodyType', 'driverName', 'forwarder', 'location', 'workStatus', 'plannedDeparture', 'noDeparture', 'adblue', 'inspectionDue', 'tachoSeal', 'onboardParts', 'notes', 'urgentNote'];
+  var LBL = { plate: 'l_plate', makeModel: 'l_model', bodyType: 'l_body', driverName: 'l_driver', forwarder: 'l_fwd', location: 'l_loc', workStatus: 'l_status', plannedDeparture: 'l_dep', noDeparture: 'l_dep',
+    inspectionDue: 'l_insp', tachoSeal: 'l_tacho', onboardParts: 'l_parts', notes: 'l_notes', urgentNote: 'l_urgent', archived: 'l_archive', archiveReason: 'ar_reason', archiveNote: 'ar_note', internalNo: 'l_no' };
+  var editId = null, draft = null, flash = '', flashNext = '', archId = null, archDraft = null;
+  function dflt(k) { return k === 'noDeparture' ? false : ''; }
+  function cur(v, k) { return v[k] === undefined ? dflt(k) : v[k]; }
+  function draftFrom(v) { var d = {}; FIELDS.forEach(function (k) { d[k] = cur(v, k); }); return d; }
+  function one(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+  function multi(s) { return String(s || '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim(); }
+  function nextFrom() {
+    var d = draft, n = {};
+    n.plate = one(d.plate).replace(/\s+/g, '').toUpperCase();
+    n.makeModel = one(d.makeModel); n.driverName = one(d.driverName); n.forwarder = one(d.forwarder); n.location = one(d.location);
+    n.bodyType = d.bodyType; n.workStatus = d.workStatus; n.adblue = d.adblue; n.tachoSeal = d.tachoSeal;
+    n.noDeparture = !!d.noDeparture; n.plannedDeparture = n.noDeparture ? '' : d.plannedDeparture; n.inspectionDue = d.inspectionDue;
+    n.onboardParts = multi(d.onboardParts); n.notes = multi(d.notes); n.urgentNote = multi(d.urgentNote);
+    return n;
+  }
+  function changedKeys(v) { var n = nextFrom(); return FIELDS.filter(function (k) { return n[k] !== cur(v, k); }); }
+  function flashHtml() { return flash ? '<p class="msg' + (flash === 'e_err' ? '' : ' ok') + '" role="status">' + t(flash) + '</p>' : ''; }
+  function fld(k, label, html, cls) { return '<div class="field' + (cls ? ' ' + cls : '') + '"><label for="e_' + k + '">' + label + '</label>' + html + '</div>'; }
+  function einp(k, type, extra) { return '<input id="e_' + k + '" data-k="' + k + '" type="' + type + '" value="' + esc(draft[k]) + '"' + (extra || '') + '>'; }
+  function earea(k) { return '<textarea id="e_' + k + '" data-k="' + k + '" rows="3">' + esc(draft[k]) + '</textarea>'; }
+  function esel(k, options) { return '<select id="e_' + k + '" data-k="' + k + '">' + options.map(function (o) { return opt(o[0], o[1], draft[k]); }).join('') + '</select>'; }
+  function dlist(id, key) { return '<datalist id="' + id + '">' + uniq(key).map(function (o) { return '<option value="' + esc(o[0]) + '">'; }).join('') + '</datalist>'; }
+  function editForm(mode) {
+    var d = draft;
+    function sec(title, html) { return '<section class="esec"><h2>' + title + '</h2>' + html + '</section>'; }
+    return '<div class="eform" id="eform">' +
+      sec(t('e_sec_main'), (mode === 'new' ? fld('internalNo', t('l_no'), einp('internalNo', 'number', ' min="1" step="1" inputmode="numeric"')) : '') + fld('plate', t('l_plate'), einp('plate', 'text', ' autocapitalize="characters" autocomplete="off"')) + fld('makeModel', t('l_model'), einp('makeModel', 'text')) +
+        fld('bodyType', t('l_body'), esel('bodyType', [['', '—']].concat(Object.keys(BODY).map(function (k) { return [k, BODY[k]]; })))) + fld('driverName', t('l_driver'), einp('driverName', 'text')) +
+        fld('forwarder', t('l_fwd'), einp('forwarder', 'text', ' list="dl_fwd" autocomplete="off"') + dlist('dl_fwd', 'forwarder'))) +
+      sec(t('e_sec_state'), fld('location', t('l_loc'), einp('location', 'text', ' list="dl_loc" autocomplete="off"') + dlist('dl_loc', 'location')) +
+        fld('workStatus', t('l_status'), esel('workStatus', [['', t('ws_none')], ['repair', t('ws_repair')], ['service', t('ws_service')], ['ready', t('ws_ready')]])) +
+        fld('plannedDeparture', t('l_dep'), einp('plannedDeparture', 'date', d.noDeparture ? ' disabled' : '') + '<label class="chk"><input type="checkbox" data-k="noDeparture"' + (d.noDeparture ? ' checked' : '') + '>' + t('dep_none') + '</label>') +
+        fld('adblue', 'AdBlue', esel('adblue', [['', '—'], ['ok', t('a_ok')], ['missing', t('a_missing')]]))) +
+      sec(t('e_sec_docs'), fld('inspectionDue', t('l_insp'), einp('inspectionDue', 'date')) + fld('tachoSeal', t('l_tacho'), esel('tachoSeal', [['', '—'], ['yes', t('ts_yes')], ['no', t('ts_no')], ['na', t('ts_na')]]))) +
+      sec(t('e_sec_notes'), fld('onboardParts', t('l_parts'), earea('onboardParts'), 'wide') + fld('notes', t('l_notes'), earea('notes'), 'wide') + fld('urgentNote', t('l_urgent'), earea('urgentNote'), 'wide')) +
+      '<p id="emsg" class="msg" role="alert"></p><div class="ebtns"><button type="button" class="btn" id="esave">' + t(mode === 'new' ? 'a_save' : 'e_save') + '</button><button type="button" class="link" id="ecancel">' + t('e_cancel') + '</button></div></div>';
+  }
+  function historyBlock() { return '<details class="hist" id="hist"><summary>' + t('h_title') + '</summary><div id="histbox" class="hbox"></div></details>'; }
+  function valText(k, x) {
+    if (k === 'bodyType') return BODY[x] || x;
+    if (k === 'workStatus') return t(x ? 'ws_' + x : 'ws_none');
+    if (k === 'adblue') return t(x === 'ok' ? 'a_ok' : 'a_missing');
+    if (k === 'tachoSeal') return t('ts_' + x);
+    if (k === 'archived') return t(x ? 'ar_banner' : 'ar_active');
+    if (k === 'archiveReason') return x ? t('ar_' + x) : '—';
+    if (k === 'noDeparture') return x ? t('dep_none') : '—';
+    return x === '' || x === undefined || x === null ? '—' : String(x);
+  }
+  function loadHistory(id) {
+    var fb = window.TSL_FB, fs = fb.fs, box = document.getElementById('histbox');
+    if (!box) return;
+    box.textContent = t('loading');
+    fs.getDocs(fs.query(fs.collection(fb.db, 'vehicles', id, 'history'), fs.orderBy('at', 'desc'), fs.limit(20))).then(function (snap) {
+      var el = document.getElementById('histbox');
+      if (!el) return;
+      if (snap.empty) { el.textContent = t('h_empty'); return; }
+      el.innerHTML = snap.docs.map(function (d) {
+        var h = d.data(), at = h.at && h.at.toDate ? h.at.toDate() : new Date();
+        var items = h.created ? '<li>' + esc(t('h_created')) + '</li>' : Object.keys(h.changes || {}).map(function (k) {
+          var c = h.changes[k];
+          return '<li><b>' + esc(k === 'adblue' ? 'AdBlue' : t(LBL[k] || 'l_notes')) + ':</b> ' + esc(valText(k, c[0])) + ' → ' + esc(valText(k, c[1])) + '</li>';
+        }).join('');
+        return '<div class="he"><div class="hd">' + esc(new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(at)) + ' · ' + esc(h.by || '') + '</div><ul>' + items + '</ul></div>';
+      }).join('');
+    }, function () { var el = document.getElementById('histbox'); if (el) el.textContent = t('e_err'); });
+  }
+  function save(v) {
+    var n = nextFrom(), keys = changedKeys(v), fb = window.TSL_FB, fs = fb.fs, msg = document.getElementById('emsg'), F = window.TSL_FLEET;
+    function bad(k) { msg.textContent = t(k); }
+    if (!n.plate) return bad('e_req_plate');
+    if (fleet.some(function (x) { return x.id !== v.id && F.alnum(x.plate) === F.alnum(n.plate); })) return bad('e_dup');
+    if (n.inspectionDue && (!/^\d{4}-\d{2}-\d{2}$/.test(n.inspectionDue) || n.inspectionDue < '2000-01-01' || n.inspectionDue > '2100-12-31')) return bad('e_req_insp');
+    if (!keys.length) return bad('e_nochange');
+    var patch = {}, changes = {}, b = fs.writeBatch(fb.db);
+    keys.forEach(function (k) { patch[k] = n[k]; changes[k] = [cur(v, k), n[k]]; });
+    patch.updatedAt = fs.serverTimestamp(); patch.updatedBy = user.email;
+    b.update(fs.doc(fb.db, 'vehicles', v.id), patch);
+    b.set(fs.doc(fs.collection(fb.db, 'vehicles', v.id, 'history')), { at: fs.serverTimestamp(), by: user.email, plate: n.plate, changes: changes });
+    if (patch.plate && hasPhoto(v)) b.update(fs.doc(fb.db, 'photos', v.id), { plate: n.plate });
+    editId = null; draft = null; flash = 'e_saved';
+    b.commit().catch(function () { flash = 'e_err'; render(); });
+    render();
+  }
+  function onField(e) {
+    var el = e.target, k = el && el.getAttribute && el.getAttribute('data-k');
+    if (!k) return;
+    draft[k] = el.type === 'checkbox' ? el.checked : el.value;
+    if (k === 'noDeparture') { var dp = document.getElementById('e_plannedDeparture'); if (dp) dp.disabled = el.checked; }
+  }
+  function bindEdit(id) {
+    var v = fleet.filter(function (x) { return x.id === id; })[0];
+    if (!v) return;
+    var eb = document.getElementById('ebtn'), hd = document.getElementById('hist');
+    if (eb) eb.addEventListener('click', function () { editId = id; draft = draftFrom(v); flash = ''; render(); });
+    if (hd) hd.addEventListener('toggle', function () { if (hd.open) loadHistory(id); });
+    var ea = document.getElementById('earch'), er = document.getElementById('erestore'), ap = document.getElementById('arpanel');
+    if (ea) ea.addEventListener('click', function () { archId = id; archDraft = { reason: '', note: '' }; render(); });
+    if (er) er.addEventListener('click', function () { restore(v); });
+    if (ap && archId === id) {
+      var onArch = function (e) { var el = e.target, a = el && el.getAttribute && el.getAttribute('data-a'); if (a) archDraft[a] = el.value; };
+      ap.addEventListener('input', onArch); ap.addEventListener('change', onArch);
+      document.getElementById('arno').addEventListener('click', function () { archId = null; archDraft = null; render(); });
+      document.getElementById('arok').addEventListener('click', function () { doArchive(v); });
+    }
+    if (editId !== id) return;
+    var form = document.getElementById('eform');
+    form.addEventListener('input', onField);
+    form.addEventListener('change', onField);
+    document.getElementById('ecancel').addEventListener('click', function () {
+      if (changedKeys(v).length && !window.confirm(t('e_confirm_cancel'))) return;
+      editId = null; draft = null; render();
+    });
+    document.getElementById('esave').addEventListener('click', function () { save(v); });
+  }
+
+  /* ---- состав автопарка: добавить, снять с учёта (архив), вернуть ---- */
+  function shown() { return fleet.filter(function (v) { return !!v.archived === fl.arch; }); }
+  function archLabel(v) { return t('ar_banner') + (v.archiveReason ? ': ' + t('ar_' + v.archiveReason) : ''); }
+  function nextNo() { return fleet.reduce(function (m, v) { return Math.max(m, v.internalNo || 0); }, 0) + 1; }
+  function newDraft() {
+    var d = {}; FIELDS.forEach(function (k) { d[k] = dflt(k); });
+    d.internalNo = String(nextNo());
+    return d;
+  }
+  function addView() {
+    var back = '<p><a class="back" href="#/fleet">' + t('s_fleet') + '</a></p>';
+    if (fleetState === '') return '<div class="page">' + back + '<div class="splash"><p>' + t('loading') + '</p></div></div>';
+    if (editId !== 'new' || !draft) { editId = 'new'; draft = newDraft(); }
+    return '<div class="page">' + back + '<h1>' + t('a_title') + '</h1>' + editForm('new') + '</div>';
+  }
+  function bindAdd() {
+    var form = document.getElementById('eform');
+    if (!form || editId !== 'new') return;
+    form.addEventListener('input', onField);
+    form.addEventListener('change', onField);
+    document.getElementById('ecancel').addEventListener('click', function () {
+      if (JSON.stringify(draft) !== JSON.stringify(newDraft()) && !window.confirm(t('e_confirm_cancel'))) return;
+      editId = null; draft = null; location.hash = '#/fleet';
+    });
+    document.getElementById('esave').addEventListener('click', addVehicle);
+  }
+  function addVehicle() {
+    var n = nextFrom(), no = parseInt(draft.internalNo, 10), fb = window.TSL_FB, fs = fb.fs, F = window.TSL_FLEET;
+    function bad(k) { var m = document.getElementById('emsg'); if (m) m.textContent = t(k); }
+    function unlock() { var s = document.getElementById('esave'); if (s) s.disabled = false; }
+    if (!n.plate) return bad('e_req_plate');
+    var dup = fleet.filter(function (x) { return F.alnum(x.plate) === F.alnum(n.plate); })[0];
+    if (dup) return bad(dup.archived ? 'e_dup_arch' : 'e_dup');
+    if (!/^\d+$/.test(String(draft.internalNo).trim()) || no < 1 || fleet.some(function (x) { return x.internalNo === no; })) return bad('e_no');
+    if (n.inspectionDue && (!/^\d{4}-\d{2}-\d{2}$/.test(n.inspectionDue) || n.inspectionDue < '2000-01-01' || n.inspectionDue > '2100-12-31')) return bad('e_req_insp');
+    var id = 'v' + no, ref = fs.doc(fb.db, 'vehicles', id);
+    document.getElementById('esave').disabled = true;
+    fs.getDoc(ref).then(function (s) {
+      if (s.exists()) { unlock(); return bad('e_no'); }
+      var d = { internalNo: no, plate: n.plate, makeModel: n.makeModel, driverName: n.driverName, location: n.location, workStatus: n.workStatus, notes: n.notes, urgentNote: n.urgentNote,
+        bodyType: n.bodyType, forwarder: n.forwarder, onboardParts: n.onboardParts, plannedDeparture: n.plannedDeparture, noDeparture: n.noDeparture, adblue: n.adblue,
+        inspectionDue: n.inspectionDue, tachoSeal: n.tachoSeal, photos: [], createdAt: fs.serverTimestamp(), createdBy: user.email };
+      var b = fs.writeBatch(fb.db);
+      b.set(ref, d);
+      b.set(fs.doc(fs.collection(fb.db, 'vehicles', id, 'history')), { at: fs.serverTimestamp(), by: user.email, plate: n.plate, created: true, changes: {} });
+      editId = null; draft = null; flashNext = 'a_added';
+      b.commit().catch(function () { flash = 'e_err'; render(); });
+      location.hash = '#/fleet/' + id;
+    }, function () { unlock(); bad('e_err'); });
+  }
+  function archBanner(v) {
+    if (!v.archived) return '';
+    var at = v.archivedAt && v.archivedAt.toDate ? v.archivedAt.toDate() : null;
+    var meta = [at ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(at) : '', v.archivedBy || '', v.archiveNote || ''].filter(Boolean).map(esc).join(' · ');
+    return '<div class="archbox"><b>' + esc(archLabel(v)) + '</b>' + (meta ? '<p>' + meta + '</p>' : '') + '<button type="button" class="btn small" id="erestore">' + t('ar_restore') + '</button></div>';
+  }
+  function archBlock(v) {
+    if (v.archived) return '';
+    if (archId !== v.id) return '<p class="dz"><button type="button" class="btn danger small" id="earch">' + t('ar_btn') + '</button></p>';
+    var reasons = [['', t('ar_pick')], ['sold', t('ar_sold')], ['scrapped', t('ar_scrapped')], ['accident', t('ar_accident')], ['other', t('ar_other')]];
+    return '<section class="esec archp" id="arpanel"><h2>' + t('ar_title') + '</h2><p class="wide">' + t('ar_text').replace('{plate}', '<b>' + esc(v.plate) + '</b>') + '</p>' +
+      '<div class="field"><label for="ar_reason">' + t('ar_reason') + '</label><select id="ar_reason" data-a="reason">' + reasons.map(function (o) { return opt(o[0], o[1], archDraft.reason); }).join('') + '</select></div>' +
+      '<div class="field"><label for="ar_note">' + t('ar_note') + '</label><textarea id="ar_note" data-a="note" rows="2">' + esc(archDraft.note) + '</textarea></div>' +
+      '<p id="armsg" class="msg wide" role="alert"></p><div class="ebtns wide"><button type="button" class="btn danger solid" id="arok">' + t('ar_confirm').replace('{plate}', esc(v.plate)) +
+      '</button><button type="button" class="link" id="arno">' + t('e_cancel') + '</button></div></section>';
+  }
+  function histRef(fb, id) { return fb.fs.doc(fb.fs.collection(fb.db, 'vehicles', id, 'history')); }
+  function doArchive(v) {
+    var fb = window.TSL_FB, fs = fb.fs, msg = document.getElementById('armsg');
+    if (!archDraft.reason) { msg.textContent = t('ar_req'); return; }
+    var note = multi(archDraft.note), b = fs.writeBatch(fb.db);
+    b.update(fs.doc(fb.db, 'vehicles', v.id), { archived: true, archivedAt: fs.serverTimestamp(), archivedBy: user.email, archiveReason: archDraft.reason, archiveNote: note, updatedAt: fs.serverTimestamp(), updatedBy: user.email });
+    b.set(histRef(fb, v.id), { at: fs.serverTimestamp(), by: user.email, plate: v.plate, changes: { archived: [false, true], archiveReason: ['', archDraft.reason], archiveNote: ['', note] } });
+    archId = null; archDraft = null; flash = 'ar_done';
+    b.commit().catch(function () { flash = 'e_err'; render(); });
+    render();
+  }
+  function restore(v) {
+    var fb = window.TSL_FB, fs = fb.fs;
+    if (!window.confirm(t('ar_restore_confirm').replace('{plate}', v.plate))) return;
+    var b = fs.writeBatch(fb.db), del = fs.deleteField();
+    b.update(fs.doc(fb.db, 'vehicles', v.id), { archived: del, archivedAt: del, archivedBy: del, archiveReason: del, archiveNote: del, updatedAt: fs.serverTimestamp(), updatedBy: user.email });
+    b.set(histRef(fb, v.id), { at: fs.serverTimestamp(), by: user.email, plate: v.plate, changes: { archived: [true, false] } });
+    flash = 'ar_restored';
+    b.commit().catch(function () { flash = 'e_err'; render(); });
+    render();
   }
 
   /* ---- однократный импорт автопарка ---- */
@@ -382,10 +596,11 @@
       return;
     }
     renderNav(r.split('/')[0]);
-    $view.innerHTML = (r === 'import' ? importView() : r === 'fleet' ? fleetView() : r.indexOf('fleet/') === 0 ? vehicleView(r.slice(6)) : r ? section(r) : home()) + (dbState ? '<p class="sync">' + t('db_' + dbState) + '</p>' : '');
+    $view.innerHTML = (r === 'import' ? importView() : r === 'fleet' ? fleetView() : r === 'fleet/new' ? addView() : r.indexOf('fleet/') === 0 ? vehicleView(r.slice(6)) : r ? section(r) : home()) + (dbState ? '<p class="sync">' + t('db_' + dbState) + '</p>' : '');
     if (r === 'import') bindImport();
     if (r === 'fleet') bindFleet();
-    if (r.indexOf('fleet/') === 0) bindVehicle(r.slice(6));
+    if (r === 'fleet/new') bindAdd();
+    else if (r.indexOf('fleet/') === 0) { bindVehicle(r.slice(6)); bindEdit(r.slice(6)); }
   }
 
   $out.innerHTML = svg('logout');
@@ -400,7 +615,12 @@
     render();
   });
   window.addEventListener('tsl-db', function (e) { dbState = e.detail.state; if (user) render(); });
-  window.addEventListener('hashchange', function () { render(); window.scrollTo(0, 0); $view.focus({ preventScroll: true }); });
+  window.addEventListener('hashchange', function () {
+    flash = flashNext; flashNext = '';
+    if (archId && route() !== 'fleet/' + archId) { archId = null; archDraft = null; }
+    if (editId && route() !== 'fleet/' + editId) { editId = null; draft = null; }
+    render(); window.scrollTo(0, 0); $view.focus({ preventScroll: true });
+  });
   var timer = setTimeout(function () { if (user === undefined) { failed = true; render(); } }, 10000);
   render();
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js');
