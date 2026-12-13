@@ -2,7 +2,7 @@
 // Ключи ниже публичные: данные защищены правилами доступа (firestore.rules) и входом по паролю.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, writeBatch, serverTimestamp, collection, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 var app = initializeApp({
   apiKey: 'AIzaSyCXN9RrQ0k226pPgru-5os2lVwyXeNdEIw',
@@ -21,7 +21,7 @@ function emit(name, detail) { window.dispatchEvent(new CustomEvent(name, { detai
 window.TSL_FB = {
   db: db,
   auth: auth,
-  fs: { doc: doc, getDoc: getDoc, writeBatch: writeBatch, serverTimestamp: serverTimestamp },
+  fs: { doc: doc, getDoc: getDoc, writeBatch: writeBatch, serverTimestamp: serverTimestamp, collection: collection, onSnapshot: onSnapshot },
   signIn: function (email, pass) { return signInWithEmailAndPassword(auth, email, pass); },
   signOut: function () { return signOut(auth); },
   reset: function (email) { return sendPasswordResetEmail(auth, email); }

@@ -1,0 +1,29 @@
+// Поиск, фильтры и сортировка автопарка. Чистые функции без доступа к странице (их проверяет tests/check.js).
+(function (g) {
+  function norm(s) { return String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function alnum(s) { return norm(s).replace(/[^a-z0-9]/g, ''); }
+  function matches(v, st, today) {
+    var f = st.f || {}, q = (st.q || '').trim();
+    if (q) {
+      var hay = norm([v.plate, v.driverName, v.forwarder, v.makeModel].join(' ')), pl = alnum(v.plate);
+      var ok = norm(q).split(/\s+/).every(function (tok) { var a = alnum(tok); return hay.indexOf(tok) > -1 || (a && pl.indexOf(a) > -1); });
+      if (!ok) return false;
+    }
+    if (f.loc && v.location !== f.loc) return false;
+    if (f.status && (v.workStatus || 'none') !== f.status) return false;
+    if (f.adblue && v.adblue !== f.adblue) return false;
+    if (f.insp && g.TSL_IMPORT.level(v.inspectionDue, today) !== f.insp) return false;
+    if (f.body && v.bodyType !== f.body) return false;
+    if (f.fwd && v.forwarder !== f.fwd) return false;
+    if (f.urgent && !v.urgentNote) return false;
+    if (f.nodriver && v.driverName) return false;
+    return true;
+  }
+  function sorted(list, key) {
+    return list.slice().sort(function (a, b) {
+      if (key === 'insp' && a.inspectionDue !== b.inspectionDue) return a.inspectionDue < b.inspectionDue ? -1 : 1;
+      return a.internalNo - b.internalNo;
+    });
+  }
+  g.TSL_FLEET = { norm: norm, alnum: alnum, matches: matches, sorted: sorted };
+})(typeof window !== 'undefined' ? window : globalThis);

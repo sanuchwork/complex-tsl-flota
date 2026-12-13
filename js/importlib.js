@@ -18,11 +18,13 @@
     return Math.round((new Date(p[0], p[1] - 1, p[2]) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 86400000);
   }
   // Диапазоны техосмотра: просрочен < 0; красный 0-31; жёлтый 32-62; зелёный 63+
-  function bucket(iso, today) {
-    if (!iso) return 'нет даты';
+  function level(iso, today) {
+    if (!iso) return 'none';
     var n = days(iso, today);
-    return n < 0 ? 'просрочен' : n <= 31 ? 'красный' : n <= 62 ? 'жёлтый' : 'зелёный';
+    return n < 0 ? 'overdue' : n <= 31 ? 'red' : n <= 62 ? 'yellow' : 'green';
   }
+  var NAMES = { none: 'нет даты', overdue: 'просрочен', red: 'красный', yellow: 'жёлтый', green: 'зелёный' };
+  function bucket(iso, today) { return NAMES[level(iso, today)]; }
   function summarize(vs, today) {
     var s = { 'всего': vs.length };
     function add(k) { s[k] = (s[k] || 0) + 1; }
@@ -60,5 +62,5 @@
     });
     return e;
   }
-  g.TSL_IMPORT = { validate: validate, summarize: summarize, bucket: bucket, days: days };
+  g.TSL_IMPORT = { validate: validate, summarize: summarize, bucket: bucket, level: level, days: days };
 })(typeof window !== 'undefined' ? window : globalThis);
