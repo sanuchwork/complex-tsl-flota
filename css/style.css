@@ -195,3 +195,25 @@ h1.dname{font-size:26px;margin:8px 0 10px}
 .phone{font-size:18px}
 .phact{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .field small{font-size:13px;line-height:1.4}
+
+/* ровные колонки статусов в списках (компьютер) */
+.slot:empty{display:none}
+@media(min-width:900px){
+  .row .chips{display:grid;gap:6px;grid-column:1/-1}
+  .row .slot:empty{display:block}
+  .row .slot .chip{max-width:100%;white-space:nowrap;overflow:hidden}
+  .row.frow .chips{grid-template-columns:140px 90px 110px 215px}
+  .row.frow .chips.arch{grid-template-columns:190px 140px 90px 110px 215px}
+  .row.drow .chips{grid-template-columns:120px 70px 210px}
+  .row.drow .chips.arch{grid-template-columns:200px 120px 70px 210px}
+}
+@media(min-width:1100px){
+  .row.drow{grid-template-columns:260px 1fr 430px}
+  .row.drow.darch{grid-template-columns:260px 1fr 630px}
+  .row.drow .chips{grid-column:3}
+}
+@media(min-width:1400px){
+  .row.frow{grid-template-columns:220px 1fr 580px}
+  .row.frow.farch{grid-template-columns:220px 1fr 780px}
+  .row.frow .chips{grid-column:3}
+}

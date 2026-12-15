@@ -159,11 +159,13 @@
   function adblueChip(v) { return v.adblue === 'ok' ? chip('ok', 'check', t('a_ok')) : v.adblue === 'missing' ? chip('warn', 'alert', t('a_missing')) : chip('', 'alert', t('a_unset')); }
   function locChip(v) { return chip('', 'pin', v.location || '—'); }
   function statusChip(v) { return v.workStatus ? chip('', 'wrench', t('ws_' + v.workStatus)) : ''; }
-  function chips(v) { return '<div class="chips">' + (v.archived ? chip('warn', 'alert', archLabel(v)) : '') + locChip(v) + statusChip(v) + adblueChip(v) + inspChip(v) + '</div>'; }
+  // Каждый статус лежит в своей ячейке: на компьютере ячейки выстраиваются в ровные колонки, даже если какого-то статуса у машины нет.
+  function slot(h) { return '<span class="slot">' + (h || '') + '</span>'; }
+  function chips(v) { return '<div class="chips' + (v.archived ? ' arch' : '') + '">' + (v.archived ? slot(chip('warn', 'alert', archLabel(v))) : '') + slot(locChip(v)) + slot(statusChip(v)) + slot(adblueChip(v)) + slot(inspChip(v)) + '</div>'; }
   function urgentBox(v) { return '<div class="urgent">' + svg('alert') + '<div><b>' + t('l_urgent') + '</b><p>' + esc(v.urgentNote) + '</p></div></div>'; }
   function driverText(v) { return v.driverName ? esc(v.driverName) : '<span class="mut">—</span>'; }
   function row(v) {
-    return '<a class="row" href="#/fleet/' + v.id + '"><div class="r1"><b class="plate">' + esc(v.plate) + '</b><span class="mm">' + esc(v.makeModel) + '</span>' +
+    return '<a class="row frow' + (v.archived ? ' farch' : '') + '" href="#/fleet/' + v.id + '"><div class="r1"><b class="plate">' + esc(v.plate) + '</b><span class="mm">' + esc(v.makeModel) + '</span>' +
       (v.urgentNote ? '<span class="urg" role="img" aria-label="' + esc(t('l_urgent')) + '">' + svg('alert') + '</span>' : '') + '</div>' +
       '<div class="drv">' + driverText(v) + '</div>' + chips(v) + '</a>';
   }
@@ -619,11 +621,11 @@
   }
   function drArchLabel(d) { return t('dr_ar_banner') + (d.archiveReason ? ': ' + t('dr_ar_' + d.archiveReason) : ''); }
   function drChips(d) {
-    return '<div class="chips">' + (d.archived ? chip('warn', 'alert', drArchLabel(d)) : '') +
-      chip({ active: 'ok', sick: 'warn' }[d.status] || '', 'check', t('dr_st_' + d.status)) + chip('', 'pin', d.citizenship || '—') + chip('', 'clock', t('dr_sen') + ': ' + senText(d)) + '</div>';
+    return '<div class="chips' + (d.archived ? ' arch' : '') + '">' + (d.archived ? slot(chip('warn', 'alert', drArchLabel(d))) : '') +
+      slot(chip({ active: 'ok', sick: 'warn' }[d.status] || '', 'check', t('dr_st_' + d.status))) + slot(chip('', 'pin', d.citizenship || '—')) + slot(chip('', 'clock', t('dr_sen') + ': ' + senText(d))) + '</div>';
   }
   function drRow(d) {
-    return '<a class="row" href="#/drivers/' + d.id + '"><div class="r1"><b class="dname">' + esc(d.name) + '</b></div><div class="drv">' + esc(DR().phoneShow(d.phone)) + '</div>' + drChips(d) + '</a>';
+    return '<a class="row drow' + (d.archived ? ' darch' : '') + '" href="#/drivers/' + d.id + '"><div class="r1"><b class="dname">' + esc(d.name) + '</b></div><div class="drv">' + esc(DR().phoneShow(d.phone)) + '</div>' + drChips(d) + '</a>';
   }
   function drShown() { return drivers.filter(function (d) { return !!d.archived === dl.arch; }); }
   function dsel(key, label, options) {

@@ -29,14 +29,14 @@ async function run(view, lang) {
   ok(els.view.innerHTML.includes('class="hero"') && els.view.innerHTML.includes('>' + data.vehicles.length + '<'), tag + 'главная и счётчик');
   ctx.location.hash = '#/fleet'; L.hashchange();
   ok(!els.view.innerHTML.includes('#/import') && els.view.className === 'wide', tag + 'нет кнопки импорта, страница автопарка на всю ширину');
-  const rows = (els.fl.innerHTML.match(new RegExp('class="' + (view === 'cards' ? 'card' : 'row') + '"', 'g')) || []).length;
+  const rows = (els.fl.innerHTML.match(new RegExp('class="' + (view === 'cards' ? 'card' : 'row') + '[ "]', 'g')) || []).length;
   ok(rows === data.vehicles.length, tag + 'число строк ' + rows);
   if (view === 'cards' && data.vehicles.some(v => v.photoThumb)) ok(els.fl.innerHTML.includes('<img src="data:image/jpeg;base64,BBBB"') && els.fl.innerHTML.includes('class="ph"'), tag + 'фото в карточке и аккуратная заглушка у машин без фото');
   ok(els.fcount.textContent.includes(String(data.vehicles.length)), tag + 'счётчик найденных');
   els.fq.value = data.vehicles[1].plate.slice(0, 4).toLowerCase(); els.fq.h.input();
   ok(els.fl.innerHTML.includes(data.vehicles[1].plate), tag + 'поиск по номеру');
   els.fq.value = 'zzzzzz'; els.fq.h.input();
-  ok(!els.fl.innerHTML.includes('class="row"') && !els.fl.innerHTML.includes('class="card"'), tag + 'поиск: ничего не найдено');
+  ok(!/class="row[ "]/.test(els.fl.innerHTML) && !els.fl.innerHTML.includes('class="card"'), tag + 'поиск: ничего не найдено');
   // карточка машины без фото: загрузка
   const first = data.vehicles[0];
   ctx.location.hash = '#/fleet/v' + first.internalNo; L.hashchange();
@@ -125,7 +125,7 @@ async function run(view, lang) {
   ctx.location.hash = ''; L.hashchange();
   ok(els.view.innerHTML.includes('href="#/drivers"'), tag + 'раздел «Водители» доступен с главной');
   ctx.location.hash = '#/drivers'; L.hashchange();
-  const drows = () => (els.dlist.innerHTML.match(/class="row"/g) || []).length;
+  const drows = () => (els.dlist.innerHTML.match(/class="row[ "]/g) || []).length;
   ok(els.view.className === 'wide' && drows() === DN && els.dcount.textContent.includes(String(DN)) && !els.view.innerHTML.includes('data-view'), tag + 'список водителей: все строки, без режима карточек');
   ok(els.dlist.innerHTML.includes('href="#/drivers/' + dd[0].id + '"') && !els.dlist.innerHTML.includes('a <b>'), tag + 'строка водителя — ссылка на карточку, текст экранирован');
   const firstName = ddata.drivers.map(d => d.name).sort((a, b) => a.localeCompare(b))[0];
