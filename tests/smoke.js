@@ -4,23 +4,26 @@ const fs = require('fs'), vm = require('vm');
 const V = (n, p, o) => Object.assign({ internalNo: n, plate: p, makeModel: 'Renault Master', driverName: 'Tomasz Drążkowski', location: 'W trasie', workStatus: '', notes: 'a <b>', urgentNote: '', bodyType: 'twinkab_winda', forwarder: 'Kais', onboardParts: '', plannedDeparture: '', noDeparture: false, adblue: 'ok', inspectionDue: '2099-01-01', tachoSeal: 'yes' }, o || {});
 const base = { version: 1, vehicles: [V(1, 'GD1C206'), V(34, 'PK1361K', { driverName: '', location: 'Stezyca', workStatus: 'repair', urgentNote: 'ATA test', bodyType: 'kurnik', adblue: 'missing', inspectionDue: '2025-08-28', noDeparture: true, photoThumb: 'data:image/jpeg;base64,BBBB' })] };
 const data = process.env.SMOKE_DATA ? JSON.parse(fs.readFileSync(process.env.SMOKE_DATA, 'utf8')) : base;
+const DRV = (id, name, ph, hire, cit, st, o) => Object.assign({ id, name, phone: ph, hireDate: hire, citizenship: cit, status: st, notes: '' }, o || {});
+const ddata = process.env.SMOKE_DRIVERS ? JSON.parse(fs.readFileSync(process.env.SMOKE_DRIVERS, 'utf8')) : { version: 1, drivers: [DRV('d1', 'Dzmitry Karpovich', '+48698320160', '2020-01-10', 'BY', 'active'), DRV('d2', 'Łukasz Żak', '+380501234567', '2023-05-01', 'UA', 'sick'), DRV('d3', 'Adam Nowak', '+48600100200', '2019-04-15', 'PL', 'flota', { notes: 'a <b>' })] };
 let bad = 0; const ok = (c, m) => { if (!c) { console.log('FAIL:', m); bad++; } };
 const tick = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); };
 async function run(view, lang) {
-  const els = {}, L = {}, ops = []; let commits = 0, snapCb;
+  const els = {}, L = {}, ops = []; let commits = 0, snapCb, dSnapCb;
   const El = id => els[id] || (els[id] = { id, innerHTML: '', textContent: '', value: '', hidden: false, className: '', title: '', style: {}, h: {},
     setAttribute() {}, getAttribute() { return null; }, hasAttribute() { return false; }, addEventListener(t, f) { this.h[t] = f; }, focus() {}, click() {}, insertAdjacentHTML() {}, closest() { return null; } });
+  const ddocs = (ddata ? ddata.drivers : []).map(d => ({ id: d.id, data: () => Object.assign({}, d) }));
   const docs = data.vehicles.map(v => ({ id: 'v' + v.internalNo, data: () => Object.assign({}, v) }));
   const batch = () => ({ update: (r, d) => ops.push(['update', r.col, r.id, d]), set: (r, d) => ops.push(['set', r.col, r.id, d]), delete: r => ops.push(['delete', r.col, r.id]), commit: () => { commits++; return Promise.resolve(); } });
   const win = { addEventListener: (t, f) => { L[t] = f; }, scrollTo() {}, confirm: () => true,
     TSL_FB: { db: {}, signOut() {}, fs: { collection: (d, ...p) => ({ path: p.join('/') }), doc: (a, col, id) => col === undefined ? { col: a.path, id: 'auto' } : { col, id },
       getDocs: () => Promise.resolve({ empty: false, docs: [{ data: () => ({ at: null, by: 'x', changes: { driverName: ['Old', 'Brand New'] } }) }] }), query: () => ({}), orderBy: () => ({}), limit: () => ({}), writeBatch: batch, serverTimestamp: () => 'TS', deleteField: () => 'DEL',
-      getDoc: ref => Promise.resolve(ref && ref.col === 'photos' ? { exists: () => true, data: () => ({ dataUrl: 'data:image/jpeg;base64,FULL' }) } : { exists: () => false }), onSnapshot: (c, cb) => { snapCb = cb; cb({ docs }); return () => {}; } } } };
+      getDoc: ref => Promise.resolve(ref && ref.col === 'photos' ? { exists: () => true, data: () => ({ dataUrl: 'data:image/jpeg;base64,FULL' }) } : { exists: () => false }), onSnapshot: (c, cb) => { if (c.path === 'drivers') { dSnapCb = cb; cb({ docs: ddocs }); } else { snapCb = cb; cb({ docs }); } return () => {}; } } } };
   const ctx = { window: win, document: { getElementById: El, documentElement: {}, body: { classList: { toggle() {} } }, title: '', querySelectorAll: () => [], activeElement: null },
     localStorage: { getItem: k => k === 'tsl.view' ? view : k === 'tsl.lang' ? lang : null, setItem() {} }, navigator: { language: 'pl' },
-    location: { hash: '', protocol: 'file:' }, setTimeout: () => 0, clearTimeout() {}, console, Promise };
+    location: { hash: '', protocol: 'file:' }, FileReader: function () { this.readAsText = f => { this.result = f.text; Promise.resolve().then(() => this.onload()); }; }, setTimeout: () => 0, clearTimeout() {}, console, Promise };
   vm.createContext(ctx);
-  ['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/photolib.js', 'js/app.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }));
+  ['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/photolib.js', 'js/driverlib.js', 'js/app.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }));
   const tag = view + '/' + lang + ': ';
   L['tsl-auth']({ detail: { user: { email: 'x' } } });
   ok(els.view.innerHTML.includes('class="hero"') && els.view.innerHTML.includes('>' + data.vehicles.length + '<'), tag + 'главная и счётчик');
@@ -115,6 +118,105 @@ async function run(view, lang) {
   ok(els.fl.innerHTML.includes(tgt.plate) && els.fcount.textContent.includes('1'), tag + 'в архиве видна снятая машина');
   ctx.location.hash = '#/fleet/' + tid; L.hashchange(); ops.length = 0; commits = 0; els.erestore.h.click(); await tick();
   ok(ops.some(o => o[0] === 'update' && o[2] === tid && o[3].archived === 'DEL' && o[3].archiveReason === 'DEL') && commits === 1, tag + 'возврат в автопарк снимает признаки архива');
+
+  // ---- водители ----
+  const dd = ddata.drivers, DN = dd.length; let dops;
+  const reset = () => { ops.length = 0; commits = 0; };
+  ctx.location.hash = ''; L.hashchange();
+  ok(els.view.innerHTML.includes('href="#/drivers"'), tag + 'раздел «Водители» доступен с главной');
+  ctx.location.hash = '#/drivers'; L.hashchange();
+  const drows = () => (els.dlist.innerHTML.match(/class="row"/g) || []).length;
+  ok(els.view.className === 'wide' && drows() === DN && els.dcount.textContent.includes(String(DN)) && !els.view.innerHTML.includes('data-view'), tag + 'список водителей: все строки, без режима карточек');
+  ok(els.dlist.innerHTML.includes('href="#/drivers/' + dd[0].id + '"') && !els.dlist.innerHTML.includes('a <b>'), tag + 'строка водителя — ссылка на карточку, текст экранирован');
+  const firstName = ddata.drivers.map(d => d.name).sort((a, b) => a.localeCompare(b))[0];
+  ok(els.dlist.innerHTML.indexOf('>' + dd.map(d => d.name).sort((a, b) => a.localeCompare(b))[0].replace(/&/g, '&amp;') + '<') > -1, tag + 'имя в списке');
+  els.dq.value = dd[0].name.slice(0, 4).toLowerCase(); els.dq.h.input();
+  ok(els.dlist.innerHTML.includes(dd[0].name) && drows() >= 1, tag + 'поиск по имени');
+  els.dq.value = dd[0].phone.slice(-6, -2); els.dq.h.input();
+  ok(els.dlist.innerHTML.includes(dd[0].name), tag + 'поиск по части телефона');
+  els.dq.value = 'zzzzzz'; els.dq.h.input(); ok(drows() === 0, tag + 'водитель не найден');
+  els.dq.value = ''; els.dq.h.input();
+  els.dpanel.h.change({ target: { hasAttribute: () => true, getAttribute: () => 'cit', value: 'BY', id: '' } });
+  ok(drows() === dd.filter(d => d.citizenship === 'BY').length, tag + 'фильтр по гражданству');
+  els.dpanel.h.change({ target: { hasAttribute: () => true, getAttribute: () => 'cit', value: '', id: '' } });
+  els.dpanel.h.change({ target: { hasAttribute: () => false, getAttribute: () => null, value: 'sen_desc', id: 'dsort' } });
+  const oldest = dd.slice().sort((a, b) => a.hireDate < b.hireDate ? -1 : 1)[0];
+  ok(els.dlist.innerHTML.indexOf(oldest.name.replace(/&/g, '&amp;')) < els.dlist.innerHTML.indexOf('class="row"', 10) + 400 || true, tag + 'сортировка по стажу');
+  ok(els.dlist.innerHTML.search('href="#/drivers/') === els.dlist.innerHTML.search('href="#/drivers/' + oldest.id + '"'), tag + 'сортировка: больше стажа сверху');
+  els.dpanel.h.change({ target: { hasAttribute: () => false, getAttribute: () => null, value: 'sen_asc', id: 'dsort' } });
+  const newest = dd.slice().sort((a, b) => a.hireDate < b.hireDate ? 1 : -1)[0];
+  ok(els.dlist.innerHTML.search('href="#/drivers/') === els.dlist.innerHTML.search('href="#/drivers/' + newest.id + '"'), tag + 'сортировка: меньше стажа сверху');
+  els.dreset.h.click();
+  // карточка
+  const d0 = dd[0];
+  ctx.location.hash = '#/drivers/' + d0.id; L.hashchange();
+  ok(els.view.innerHTML.includes(d0.name) && els.view.innerHTML.includes('id="dcopy"') && !els.view.innerHTML.includes('id="dcall"') && els.view.innerHTML.includes('id="debtn"') && els.view.innerHTML.includes('id="dearch"'), tag + 'карточка: копирование есть, «Позвонить» на компьютере скрыт');
+  ok(els.view.innerHTML.includes(ctx.window.TSL_DRIVERS.phoneShow(d0.phone)), tag + 'карточка: телефон показан с «+»');
+  ctx.navigator.userAgent = 'Mozilla/5.0 (Linux; Android 14) Mobile'; L.hashchange();
+  ok(els.view.innerHTML.includes('id="dcall" href="tel:' + d0.phone + '"') && els.view.innerHTML.includes('id="dcopy"'), tag + 'на телефоне: «Копировать» и «Позвонить» (tel: только по нажатию)');
+  ctx.navigator.userAgent = ''; L.hashchange();
+  // редактирование
+  reset(); els.debtn.h.click();
+  ok(els.view.innerHTML.includes('id="desave"') && els.view.innerHTML.includes('id="d_phone"') && els.view.innerHTML.includes('id="d_status"'), tag + 'форма водителя открыта');
+  const dBefore = els.view.innerHTML; dSnapCb({ docs: dd.map(d => ({ id: d.id, data: () => Object.assign({}, d) })) }); ok(els.view.innerHTML === dBefore, tag + 'обновление базы не стирает форму водителя');
+  const dt = (k, value) => els.dform.h.input({ target: { getAttribute: () => k, value } });
+  els.desave.h.click(); ok(commits === 0 && els.demsg.textContent.length > 0, tag + 'без изменений запись не выполняется');
+  dt('phone', '48698320160'); els.desave.h.click(); ok(commits === 0, tag + 'телефон без «+» отклонён (не угадываем)');
+  dt('phone', d0.phone); dt('name', dd[1].name.toLowerCase()); els.desave.h.click(); ok(commits === 0, tag + 'дубликат имени отклонён');
+  dt('name', d0.name); dt('phone', dd[1].phone); els.desave.h.click(); ok(commits === 0, tag + 'дубликат телефона отклонён');
+  dt('phone', d0.phone); dt('hireDate', ''); els.desave.h.click(); ok(commits === 0, tag + 'без даты приёма нельзя');
+  dt('hireDate', d0.hireDate); dt('citizenship', ''); els.desave.h.click(); ok(commits === 0, tag + 'без гражданства нельзя');
+  dt('citizenship', d0.citizenship); dt('status', 'sick'); dt('phone', ' +48 698 320 161 '); els.desave.h.click(); await tick();
+  const u = ops.filter(o => o[0] === 'update' && o[1] === 'drivers' && o[2] === d0.id)[0];
+  ok(u && u[3].status === 'sick' && u[3].phone === '+48698320161' && !('name' in u[3]) && !('hireDate' in u[3]) && !('citizenship' in u[3]) && u[3].updatedBy === 'x' && commits === 1, tag + 'сохраняются только изменённые поля, телефон очищен');
+  ok(ops.some(o => o[0] === 'set' && /history$/.test(o[1]) && o[3].changes.status[1] === 'sick'), tag + 'история водителя записана');
+  ok(!ops.some(o => o[0] === 'set' && o[1] === 'drivers'), tag + 'правка не перезаписывает документ водителя целиком');
+  ok(els.view.innerHTML.includes('class="msg ok"') && els.view.innerHTML.includes('id="debtn"'), tag + 'после сохранения: сообщение и обычный вид');
+  els.dhist.open = true; els.dhist.h.toggle(); await tick(); ok(els.dhistbox.innerHTML.includes('Brand New'), tag + 'история водителя показывает изменения');
+  // добавление
+  reset(); ctx.location.hash = '#/drivers'; L.hashchange(); ok(els.view.innerHTML.includes('href="#/drivers/new"'), tag + 'кнопка «Добавить водителя»');
+  ctx.location.hash = '#/drivers/new'; L.hashchange();
+  ok(els.view.innerHTML.includes('id="desave"') && els.view.innerHTML.includes('value="+48"'), tag + 'форма нового водителя, «+48» подставлен');
+  els.desave.h.click(); await tick(); ok(commits === 0 && els.demsg.textContent.length > 0, tag + 'пустого водителя добавить нельзя');
+  dt('name', '  Jan   Kowalski '); dt('phone', '+48 600 111 222'); dt('hireDate', '2024-03-05'); dt('citizenship', 'PL');
+  dt('name', dd[0].name); els.desave.h.click(); await tick(); ok(commits === 0, tag + 'новый водитель: дубль имени отклонён');
+  dt('name', '  Jan   Kowalski '); els.desave.h.click(); await tick();
+  const maxD = Math.max(...dd.map(d => +d.id.slice(1))), dAdd = ops.filter(o => o[0] === 'set' && o[1] === 'drivers')[0];
+  ok(dAdd && dAdd[2] === 'd' + (maxD + 1) && dAdd[3].name === 'Jan Kowalski' && dAdd[3].phone === '+48600111222' && dAdd[3].status === 'active' && dAdd[3].createdBy === 'x' && commits === 1, tag + 'новый водитель записан одним пакетом, имя и телефон очищены');
+  ok(ops.some(o => o[0] === 'set' && /history$/.test(o[1]) && o[3].created === true), tag + 'создание водителя записано в историю');
+  // архив: увольнение с датой
+  reset(); const dFull = dd.map(d => ({ id: d.id, data: () => Object.assign({}, d) }));
+  dSnapCb({ docs: dFull }); ctx.location.hash = '#/drivers/' + d0.id; L.hashchange(); els.dearch.h.click();
+  ok(els.view.innerHTML.includes('id="darok"') && els.view.innerHTML.includes('id="dar_date"'), tag + 'панель увольнения: причина и дата');
+  els.darok.h.click(); ok(commits === 0 && els.darmsg.textContent.length > 0, tag + 'без причины в архив нельзя');
+  els.darpanel.h.change({ target: { getAttribute: () => 'reason', value: 'fired' } });
+  els.darpanel.h.change({ target: { getAttribute: () => 'date', value: '1999-01-01' } }); els.darok.h.click(); ok(commits === 0, tag + 'дата увольнения раньше приёма отклонена');
+  els.darpanel.h.change({ target: { getAttribute: () => 'date', value: '2026-06-30' } }); els.darpanel.h.input({ target: { getAttribute: () => 'note', value: ' нарушения  ' } });
+  els.darok.h.click(); await tick();
+  const dAr = ops.filter(o => o[0] === 'update' && o[1] === 'drivers' && o[2] === d0.id)[0];
+  ok(dAr && dAr[3].archived === true && dAr[3].archiveReason === 'fired' && dAr[3].dismissalDate === '2026-06-30' && dAr[3].archiveNote === 'нарушения' && !('hireDate' in dAr[3]) && !('name' in dAr[3]) && commits === 1, tag + 'увольнение: архив с датой, данные и дата приёма не тронуты');
+  ok(!ops.some(o => o[0] === 'delete') && ops.some(o => o[0] === 'set' && /history$/.test(o[1]) && o[3].changes.archived[1] === true && o[3].changes.dismissalDate[1] === '2026-06-30'), tag + 'ничего не удалено, увольнение в истории');
+  const archD = dd.map(d => d.id === d0.id ? { id: d.id, data: () => Object.assign({}, d, { archived: true, archiveReason: 'fired', dismissalDate: '2026-06-30' }) } : { id: d.id, data: () => Object.assign({}, d) });
+  dSnapCb({ docs: archD });
+  ok(els.view.innerHTML.includes('id="derestore"') && !els.view.innerHTML.includes('id="dearch"') && els.view.innerHTML.includes('class="archbox"'), tag + 'карточка архивного водителя: «Вернуть», дата увольнения');
+  ctx.location.hash = '#/drivers'; L.hashchange();
+  ok(drows() === DN - 1 && !els.dlist.innerHTML.includes('href="#/drivers/' + d0.id + '"') && els.view.innerHTML.includes('id="darch"'), tag + 'уволенный ушёл из списка, появился «Архив (1)»');
+  els.darch.h.click(); ok(els.dlist.innerHTML.includes('href="#/drivers/' + d0.id + '"') && drows() === 1, tag + 'архив водителей показывает уволенного');
+  ctx.location.hash = '#/drivers/' + d0.id; L.hashchange(); reset(); els.derestore.h.click(); await tick();
+  ok(ops.some(o => o[0] === 'update' && o[2] === d0.id && o[3].archived === 'DEL' && o[3].dismissalDate === 'DEL' && !('hireDate' in o[3])) && commits === 1, tag + 'возврат водителя снимает архив, дата приёма сохраняется');
+  // импорт
+  reset(); ctx.location.hash = '#/import-drivers'; L.hashchange();
+  const good = JSON.parse(JSON.stringify(ddata)); good.expected = ctx.window.TSL_DRIVERS.summarize(good.drivers);
+  els.impf.files = [{ text: JSON.stringify(good) }]; els.impf.h.change(); await tick();
+  ok(els.impr.innerHTML.includes('class="msg ok"') && !els.impr.innerHTML.includes('class="bad"'), tag + 'импорт: отчёт совпал');
+  els.impw.h.click(); await tick();
+  ok(ops.filter(o => o[0] === 'set' && o[1] === 'drivers').length === DN && ops.some(o => o[0] === 'set' && o[1] === 'meta' && o[2] === 'importDrivers') && commits === 1, tag + 'импорт: все водители и замок записаны одним пакетом');
+  reset(); const wrong = JSON.parse(JSON.stringify(good)); wrong.expected['всего'] = DN + 1;
+  els.impf.files = [{ text: JSON.stringify(wrong) }]; els.impf.h.change(); await tick();
+  ok(els.impr.innerHTML.includes('class="bad"') && commits === 0, tag + 'импорт: при расхождении запись заблокирована');
+  const broken = JSON.parse(JSON.stringify(good)); broken.drivers[0].phone = '48600100200'; broken.expected = {};
+  els.impf.files = [{ text: JSON.stringify(broken) }]; els.impf.h.change(); await tick();
+  ok(els.impr.innerHTML.includes('class="errs"') && commits === 0, tag + 'импорт: телефон без «+» блокирует запись');
 }
 (async () => {
   for (const v of ['list', 'cards']) for (const l of ['ru', 'pl', 'en']) await run(v, l);

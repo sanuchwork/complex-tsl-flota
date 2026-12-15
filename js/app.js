@@ -51,7 +51,8 @@
     var h = location.hash.replace(/^#\/?/, '');
     var p = h.split('/');
     if (p[0] === 'fleet' && (p[1] === 'new' || /^v\d+$/.test(p[1] || ''))) return 'fleet/' + p[1];
-    return h === 'import' || SECTIONS.indexOf(h) > -1 ? h : '';
+    if (p[0] === 'drivers' && (p[1] === 'new' || /^d\d+$/.test(p[1] || ''))) return 'drivers/' + p[1];
+    return h === 'import' || h === 'import-drivers' || SECTIONS.indexOf(h) > -1 ? h : '';
   }
 
   function renderLang() {
@@ -579,6 +580,370 @@
     }
   }
 
+  /* ---- водители: список, карточка, добавление, изменение, архив ---- */
+  var drivers = [], drState = '', unsubD = null;
+  var dl = { q: '', open: false, arch: false, sort: 'name', f: {} };
+  var dEditId = null, dDraft = null, dFlash = '', dFlashNext = '', dArchId = null, dArchDraft = null;
+  var DFIELDS = ['name', 'phone', 'hireDate', 'citizenship', 'status', 'notes'];
+  var DLBL = { name: 'dr_name', phone: 'dr_phone', hireDate: 'dr_hire', citizenship: 'dr_cit', status: 'dr_status', notes: 'dr_notes', archived: 'l_archive', archiveReason: 'dr_reason', dismissalDate: 'dr_dismiss', archiveNote: 'ar_note' };
+  function DR() { return window.TSL_DRIVERS; }
+  function startDrivers() {
+    var fb = window.TSL_FB;
+    if (unsubD || !fb || !fb.fs) return;
+    unsubD = fb.fs.onSnapshot(fb.fs.collection(fb.db, 'drivers'), function (snap) {
+      drivers = snap.docs.map(function (x) { var d = x.data(); d.id = x.id; return d; });
+      drState = 'ok'; refreshDrivers();
+    }, function () { drState = 'error'; refreshDrivers(); });
+  }
+  function stopDrivers() { if (unsubD) unsubD(); unsubD = null; drivers = []; drState = ''; dEditId = null; dDraft = null; dArchId = null; dArchDraft = null; }
+  function refreshDrivers() {
+    if (!user) return;
+    var r = route();
+    if ((dEditId || dArchId) && (r === 'drivers/' + dEditId || r === 'drivers/' + dArchId)) return;   // не стираем форму
+    if (r === 'drivers' && document.activeElement && document.activeElement.id === 'dq') paintDrivers();   // не мешаем набирать поиск
+    else if (r.indexOf('drivers') === 0) render();
+  }
+  function fmtDate(s) {
+    if (!DR().isDate(s)) return '';
+    var p = s.split('-').map(Number);
+    return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(p[0], p[1] - 1, p[2]));
+  }
+  function senText(d) {
+    var m = DR().months(d.hireDate, d.archived ? d.dismissalDate : '');
+    if (m === null) return '—';
+    if (m < 1) return t('dr_lt1');
+    var y = Math.floor(m / 12), mo = m % 12, out = [];
+    if (y) out.push(y + ' ' + plural(y, t('dr_yr')));
+    if (mo) out.push(mo + ' ' + plural(mo, t('dr_mo')));
+    return out.join(' ');
+  }
+  function drArchLabel(d) { return t('dr_ar_banner') + (d.archiveReason ? ': ' + t('dr_ar_' + d.archiveReason) : ''); }
+  function drChips(d) {
+    return '<div class="chips">' + (d.archived ? chip('warn', 'alert', drArchLabel(d)) : '') +
+      chip({ active: 'ok', sick: 'warn' }[d.status] || '', 'check', t('dr_st_' + d.status)) + chip('', 'pin', d.citizenship || '—') + chip('', 'clock', t('dr_sen') + ': ' + senText(d)) + '</div>';
+  }
+  function drRow(d) {
+    return '<a class="row" href="#/drivers/' + d.id + '"><div class="r1"><b class="dname">' + esc(d.name) + '</b></div><div class="drv">' + esc(DR().phoneShow(d.phone)) + '</div>' + drChips(d) + '</a>';
+  }
+  function drShown() { return drivers.filter(function (d) { return !!d.archived === dl.arch; }); }
+  function dsel(key, label, options) {
+    var c = dl.f[key] || '';
+    return '<label class="fsel"><span>' + label + '</span><select data-f="' + key + '">' + opt('', t('f_all'), c) + options.map(function (o) { return opt(o[0], o[1], c); }).join('') + '</select></label>';
+  }
+  function driversView() {
+    var arN = drivers.filter(function (d) { return d.archived; }).length;
+    if (dl.arch && !arN) dl.arch = false;
+    var head = '<div class="page"><div class="phead"><h1><span class="ico">' + svg('drivers') + '</span>' + t(dl.arch ? 'dr_archive' : 's_drivers') + '</h1><div class="pact">' +
+      (dl.arch ? '<button type="button" class="btn small" id="darch">' + t('dr_back_active') + '</button>'
+        : '<a class="btn small" href="#/drivers/new" id="dadd">+ ' + t('dr_add') + '</a>' + (arN ? '<button type="button" class="link" id="darch">' + t('dr_archive') + ' (' + arN + ')</button>' : '')) + '</div></div>' + dFlashHtml();
+    if (drState === '') return head + '<div class="splash"><p>' + t('loading') + '</p></div></div>';
+    if (drState === 'error') return head + '<p class="msg">' + t('dr_error') + '</p></div>';
+    if (!drivers.length) return head + '<p class="lead">' + t('dr_nodata') + '</p><p><a class="link" href="#/import-drivers">' + t('dr_load_file') + '</a></p></div>';
+    var bar = '<div class="bar"><label class="search">' + svg('search') + '<input id="dq" type="search" autocomplete="off" placeholder="' + esc(t('dr_search')) + '"></label>' +
+      '<button type="button" class="fbtn" id="dopen" aria-expanded="' + dl.open + '">' + svg('filter') + t('f_filters') + '<span class="badge" id="dbadge"></span></button></div>';
+    var panel = '<div class="panel" id="dpanel"' + (dl.open ? '' : ' hidden') + '>' + dsel('cit', t('dr_cit'), DR().CIT.map(function (c) { return [c, c + ' · ' + t('c_' + c)]; })) +
+      dsel('status', t('dr_status'), DR().STATUS.map(function (s) { return [s, t('dr_st_' + s)]; })) +
+      '<label class="fsel"><span>' + t('f_sort') + '</span><select id="dsort">' + opt('name', t('dr_sort_name'), dl.sort) + opt('sen_desc', t('dr_sort_desc'), dl.sort) + opt('sen_asc', t('dr_sort_asc'), dl.sort) + '</select></label>' +
+      '<button type="button" class="link" id="dreset">' + t('f_reset') + '</button></div>';
+    return head + bar + panel + '<p class="count" id="dcount"></p><div id="dlist" class="rows"></div></div>';
+  }
+  function paintDrivers() {
+    var out = document.getElementById('dlist');
+    if (!out) return;
+    var Dl = DR(), base = drShown(), list = Dl.sorted(base.filter(function (d) { return Dl.matches(d, dl); }), dl.sort), n = 0;
+    Object.keys(dl.f).forEach(function (k) { if (dl.f[k]) n++; });
+    document.getElementById('dbadge').textContent = n ? String(n) : '';
+    document.getElementById('dcount').textContent = t('f_count').replace('{n}', list.length).replace('{m}', base.length);
+    out.innerHTML = list.length ? list.map(drRow).join('') : '<p class="lead">' + t('f_empty') + '</p>';
+  }
+  function bindDrivers() {
+    var da = document.getElementById('darch');
+    if (da) da.addEventListener('click', function () { dl.arch = !dl.arch; render(); });
+    var q = document.getElementById('dq');
+    if (!q) return;
+    q.value = dl.q;
+    q.addEventListener('input', function () { dl.q = q.value; paintDrivers(); });
+    var panel = document.getElementById('dpanel'), fo = document.getElementById('dopen');
+    fo.addEventListener('click', function () { dl.open = !dl.open; panel.hidden = !dl.open; fo.setAttribute('aria-expanded', String(dl.open)); });
+    panel.addEventListener('change', function (e) {
+      var el = e.target;
+      if (el.hasAttribute('data-f')) dl.f[el.getAttribute('data-f')] = el.value;
+      else if (el.id === 'dsort') dl.sort = el.value;
+      paintDrivers();
+    });
+    document.getElementById('dreset').addEventListener('click', function () { dl.f = {}; dl.q = ''; dl.sort = 'name'; render(); });
+    paintDrivers();
+  }
+  function dFlashHtml() { return dFlash ? '<p class="msg' + (dFlash === 'e_err' ? '' : ' ok') + '" role="status">' + t(dFlash) + '</p>' : ''; }
+  function isMobile() {
+    var ua = String((window.navigator || navigator || {}).userAgent || '');
+    var mm = function (q) { try { return !!(window.matchMedia && window.matchMedia(q).matches); } catch (e) { return false; } };
+    return /Android|iPhone|iPad|iPod/i.test(ua) || (mm('(pointer: coarse)') && mm('(hover: none)'));
+  }
+  function phoneBlock(d) {
+    if (!d.phone) return '';
+    return '<span class="phone"><b>' + esc(DR().phoneShow(d.phone)) + '</b></span><span class="phact"><button type="button" class="btn small" id="dcopy">' + t('dr_copy') + '</button>' +
+      (isMobile() ? '<a class="btn small" id="dcall" href="tel:' + esc(DR().cleanPhone(d.phone)) + '">' + t('dr_call') + '</a>' : '') + '</span><span id="dcmsg" class="msg" role="status"></span>';
+  }
+  function driverView(id) {
+    var back = '<p><a class="back" href="#/drivers">' + t('s_drivers') + '</a></p>';
+    if (drState === '') return '<div class="page">' + back + '<div class="splash"><p>' + t('loading') + '</p></div></div>';
+    var d = drivers.filter(function (x) { return x.id === id; })[0];
+    if (!d) return '<div class="page">' + back + '<p class="lead">' + t('dr_none') + '</p></div>';
+    function kv(label, html) { return '<div class="kv"><dt>' + label + '</dt><dd>' + (html || '<span class="mut">—</span>') + '</dd></div>'; }
+    return '<div class="page vehicle">' + back + dFlashHtml() + drArchBanner(d) + '<h1 class="dname">' + esc(d.name) + '</h1>' + drChips(d) +
+      (dEditId === id ? '' : '<p class="ebar"><button type="button" class="btn small" id="debtn">' + t('e_edit') + '</button></p>') +
+      (dEditId === id ? dForm() : '<dl class="kvs">' + kv(t('dr_phone'), phoneBlock(d)) + kv(t('dr_cit'), d.citizenship ? esc(d.citizenship + ' · ' + t('c_' + d.citizenship)) : '') +
+        kv(t('dr_status'), esc(t('dr_st_' + d.status))) + kv(t('dr_hire'), esc(fmtDate(d.hireDate))) + kv(t('dr_sen') + (d.archived ? ' (' + t('dr_sen_to') + ')' : ''), esc(senText(d))) +
+        (d.archived ? kv(t('dr_dismiss'), esc(fmtDate(d.dismissalDate))) : '') + kv(t('dr_notes'), esc(d.notes)) + '</dl>' +
+        '<details class="hist" id="dhist"><summary>' + t('h_title') + '</summary><div id="dhistbox" class="hbox"></div></details>' + drArchBlock(d)) + '</div>';
+  }
+  function dnext() {
+    var d = dDraft, Dl = DR();
+    return { name: Dl.tidy(d.name), phone: Dl.cleanPhone(d.phone), hireDate: d.hireDate, citizenship: d.citizenship, status: d.status, notes: multi(d.notes) };
+  }
+  function dcur(d, k) { return d[k] === undefined ? '' : d[k]; }
+  function dChanged(d) { var n = dnext(); return DFIELDS.filter(function (k) { return n[k] !== dcur(d, k); }); }
+  function dinp(k, type, extra) { return '<input id="d_' + k + '" data-k="' + k + '" type="' + type + '" value="' + esc(dDraft[k]) + '"' + (extra || '') + '>'; }
+  function dselect(k, options) { return '<select id="d_' + k + '" data-k="' + k + '">' + options.map(function (o) { return opt(o[0], o[1], dDraft[k]); }).join('') + '</select>'; }
+  function dfld(k, label, html, cls) { return '<div class="field' + (cls ? ' ' + cls : '') + '"><label for="d_' + k + '">' + label + '</label>' + html + '</div>'; }
+  function dForm(mode) {
+    var cits = [['', '—']].concat(DR().CIT.map(function (c) { return [c, c + ' · ' + t('c_' + c)]; }));
+    return '<div class="eform" id="dform"><section class="esec"><h2>' + t('dr_name') + '</h2>' +
+      dfld('name', t('dr_name'), dinp('name', 'text', ' autocomplete="off"')) +
+      dfld('phone', t('dr_phone'), dinp('phone', 'tel', ' inputmode="tel" autocomplete="off"') + '<small class="mut">' + t('dr_phone_hint') + '</small>') +
+      dfld('hireDate', t('dr_hire'), dinp('hireDate', 'date')) + dfld('citizenship', t('dr_cit'), dselect('citizenship', cits)) +
+      dfld('status', t('dr_status'), dselect('status', DR().STATUS.map(function (s) { return [s, t('dr_st_' + s)]; })) + '<small class="mut">' + t('dr_status_hint') + '</small>') +
+      dfld('notes', t('dr_notes'), '<textarea id="d_notes" data-k="notes" rows="3">' + esc(dDraft.notes) + '</textarea>', 'wide') + '</section>' +
+      '<p id="demsg" class="msg" role="alert"></p><div class="ebtns"><button type="button" class="btn" id="desave">' + t(mode === 'new' ? 'dr_save_new' : 'e_save') + '</button><button type="button" class="link" id="decancel">' + t('e_cancel') + '</button></div></div>';
+  }
+  function dCheck(n, selfId) {
+    // Возвращает ключ ошибки или ''. Ничего не угадывает: плохие значения просто отклоняются.
+    var Dl = DR(), self = selfId || '';
+    if (!n.name) return 'dr_req_name';
+    var same = drivers.filter(function (x) { return x.id !== self && Dl.alnum(x.name) === Dl.alnum(n.name); })[0];
+    if (same) return same.archived ? 'dr_dup_arch' : 'dr_dup';
+    if (!Dl.phoneOk(n.phone)) return 'dr_req_phone';
+    var dig = n.phone.replace(/\D/g, '');
+    if (drivers.some(function (x) { return x.id !== self && String(x.phone || '').replace(/\D/g, '') === dig; })) return 'dr_dup_phone';
+    if (!Dl.isDate(n.hireDate) || n.hireDate < '1990-01-01' || n.hireDate > '2100-12-31') return 'dr_req_hire';
+    if (Dl.CIT.indexOf(n.citizenship) < 0) return 'dr_req_cit';
+    return '';
+  }
+  function onDField(e) {
+    var el = e.target, k = el && el.getAttribute && el.getAttribute('data-k');
+    if (k) dDraft[k] = el.value;
+  }
+  function dHistRef(fb, id) { return fb.fs.doc(fb.fs.collection(fb.db, 'drivers', id, 'history')); }
+  function saveDriver(d) {
+    var n = dnext(), keys = dChanged(d), fb = window.TSL_FB, fs = fb.fs, msg = document.getElementById('demsg'), er = dCheck(n, d.id);
+    if (er) { msg.textContent = t(er); return; }
+    if (!keys.length) { msg.textContent = t('e_nochange'); return; }
+    var patch = {}, changes = {}, b = fs.writeBatch(fb.db);
+    keys.forEach(function (k) { patch[k] = n[k]; changes[k] = [dcur(d, k), n[k]]; });
+    patch.updatedAt = fs.serverTimestamp(); patch.updatedBy = user.email;
+    b.update(fs.doc(fb.db, 'drivers', d.id), patch);
+    b.set(dHistRef(fb, d.id), { at: fs.serverTimestamp(), by: user.email, name: n.name, changes: changes });
+    dEditId = null; dDraft = null; dFlash = 'e_saved';
+    b.commit().catch(function () { dFlash = 'e_err'; render(); });
+    render();
+  }
+  function dValText(k, x) {
+    if (k === 'status') return x ? t('dr_st_' + x) : '—';
+    if (k === 'archived') return t(x ? 'dr_ar_banner' : 'ar_active');
+    if (k === 'archiveReason') return x ? t('dr_ar_' + x) : '—';
+    if (k === 'hireDate' || k === 'dismissalDate') return fmtDate(x) || '—';
+    return x === '' || x === undefined || x === null ? '—' : String(x);
+  }
+  function loadDrHistory(id) {
+    var fb = window.TSL_FB, fs = fb.fs, box = document.getElementById('dhistbox');
+    if (!box) return;
+    box.textContent = t('loading');
+    fs.getDocs(fs.query(fs.collection(fb.db, 'drivers', id, 'history'), fs.orderBy('at', 'desc'), fs.limit(20))).then(function (snap) {
+      var el = document.getElementById('dhistbox');
+      if (!el) return;
+      if (snap.empty) { el.textContent = t('h_empty'); return; }
+      el.innerHTML = snap.docs.map(function (x) {
+        var h = x.data(), at = h.at && h.at.toDate ? h.at.toDate() : new Date();
+        var items = h.created ? '<li>' + esc(t('dr_added')) + '</li>' : Object.keys(h.changes || {}).map(function (k) {
+          var c = h.changes[k];
+          return '<li><b>' + esc(t(DLBL[k] || 'dr_notes')) + ':</b> ' + esc(dValText(k, c[0])) + ' → ' + esc(dValText(k, c[1])) + '</li>';
+        }).join('');
+        return '<div class="he"><div class="hd">' + esc(new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(at)) + ' · ' + esc(h.by || '') + '</div><ul>' + items + '</ul></div>';
+      }).join('');
+    }, function () { var el = document.getElementById('dhistbox'); if (el) el.textContent = t('e_err'); });
+  }
+  function copyPhone(d) {
+    var txt = DR().cleanPhone(d.phone), m = document.getElementById('dcmsg');
+    function say(k, ok) { if (m) { m.className = 'msg' + (ok ? ' ok' : ''); m.textContent = t(k); } }
+    function legacy() {
+      try {
+        var ta = document.createElement('textarea'); ta.value = txt; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); var ok = document.execCommand('copy'); document.body.removeChild(ta);
+        say(ok ? 'dr_copied' : 'dr_copy_fail', ok);
+      } catch (e) { say('dr_copy_fail'); }
+    }
+    var nav = window.navigator || navigator;
+    if (nav && nav.clipboard && nav.clipboard.writeText) nav.clipboard.writeText(txt).then(function () { say('dr_copied', true); }, legacy);
+    else legacy();
+  }
+  function bindDriver(id) {
+    var d = drivers.filter(function (x) { return x.id === id; })[0];
+    if (!d) return;
+    var eb = document.getElementById('debtn'), hd = document.getElementById('dhist'), cp = document.getElementById('dcopy');
+    if (eb) eb.addEventListener('click', function () { dEditId = id; dDraft = {}; DFIELDS.forEach(function (k) { dDraft[k] = dcur(d, k); }); dFlash = ''; render(); });
+    if (hd) hd.addEventListener('toggle', function () { if (hd.open) loadDrHistory(id); });
+    if (cp) cp.addEventListener('click', function () { copyPhone(d); });
+    var ea = document.getElementById('dearch'), er = document.getElementById('derestore'), ap = document.getElementById('darpanel');
+    if (ea) ea.addEventListener('click', function () { dArchId = id; dArchDraft = { reason: '', date: DR().iso(new Date()), note: '' }; render(); });
+    if (er) er.addEventListener('click', function () { restoreDriver(d); });
+    if (ap && dArchId === id) {
+      var onA = function (e) { var el = e.target, a = el && el.getAttribute && el.getAttribute('data-a'); if (a) dArchDraft[a] = el.value; };
+      ap.addEventListener('input', onA); ap.addEventListener('change', onA);
+      document.getElementById('darno').addEventListener('click', function () { dArchId = null; dArchDraft = null; render(); });
+      document.getElementById('darok').addEventListener('click', function () { archiveDriver(d); });
+    }
+    if (dEditId !== id) return;
+    var form = document.getElementById('dform');
+    form.addEventListener('input', onDField);
+    form.addEventListener('change', onDField);
+    document.getElementById('decancel').addEventListener('click', function () {
+      if (dChanged(d).length && !window.confirm(t('e_confirm_cancel'))) return;
+      dEditId = null; dDraft = null; render();
+    });
+    document.getElementById('desave').addEventListener('click', function () { saveDriver(d); });
+  }
+  function nextDriverNo() { return drivers.reduce(function (m, d) { var n = parseInt(String(d.id).slice(1), 10); return n > m ? n : m; }, 0) + 1; }
+  function dNewDraft() { return { name: '', phone: '+48', hireDate: '', citizenship: '', status: 'active', notes: '' }; }
+  function drAddView() {
+    var back = '<p><a class="back" href="#/drivers">' + t('s_drivers') + '</a></p>';
+    if (drState === '') return '<div class="page">' + back + '<div class="splash"><p>' + t('loading') + '</p></div></div>';
+    if (dEditId !== 'new' || !dDraft) { dEditId = 'new'; dDraft = dNewDraft(); }
+    return '<div class="page">' + back + '<h1>' + t('dr_add_title') + '</h1>' + dForm('new') + '</div>';
+  }
+  function bindDrAdd() {
+    var form = document.getElementById('dform');
+    if (!form || dEditId !== 'new') return;
+    form.addEventListener('input', onDField);
+    form.addEventListener('change', onDField);
+    document.getElementById('decancel').addEventListener('click', function () {
+      if (JSON.stringify(dDraft) !== JSON.stringify(dNewDraft()) && !window.confirm(t('e_confirm_cancel'))) return;
+      dEditId = null; dDraft = null; location.hash = '#/drivers';
+    });
+    document.getElementById('desave').addEventListener('click', addDriver);
+  }
+  function addDriver() {
+    var n = dnext(), fb = window.TSL_FB, fs = fb.fs, er = dCheck(n, '');
+    function bad(k) { var m = document.getElementById('demsg'); if (m) m.textContent = t(k); }
+    if (er) return bad(er);
+    var id = 'd' + nextDriverNo(), ref = fs.doc(fb.db, 'drivers', id);
+    document.getElementById('desave').disabled = true;
+    fs.getDoc(ref).then(function (s) {
+      if (s.exists()) { document.getElementById('desave').disabled = false; return bad('e_err'); }
+      var b = fs.writeBatch(fb.db);
+      b.set(ref, { name: n.name, phone: n.phone, hireDate: n.hireDate, citizenship: n.citizenship, status: n.status, notes: n.notes, createdAt: fs.serverTimestamp(), createdBy: user.email });
+      b.set(dHistRef(fb, id), { at: fs.serverTimestamp(), by: user.email, name: n.name, created: true, changes: {} });
+      dEditId = null; dDraft = null; dFlashNext = 'dr_added';
+      b.commit().catch(function () { dFlash = 'e_err'; render(); });
+      location.hash = '#/drivers/' + id;
+    }, function () { document.getElementById('desave').disabled = false; bad('e_err'); });
+  }
+  function drArchBanner(d) {
+    if (!d.archived) return '';
+    var at = d.archivedAt && d.archivedAt.toDate ? d.archivedAt.toDate() : null;
+    var meta = [d.dismissalDate ? t('dr_dismiss') + ': ' + fmtDate(d.dismissalDate) : '', at ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(at) : '', d.archivedBy || '', d.archiveNote || ''].filter(Boolean).map(esc).join(' · ');
+    return '<div class="archbox"><b>' + esc(drArchLabel(d)) + '</b>' + (meta ? '<p>' + meta + '</p>' : '') + '<button type="button" class="btn small" id="derestore">' + t('dr_ar_restore') + '</button></div>';
+  }
+  function drArchBlock(d) {
+    if (d.archived) return '';
+    if (dArchId !== d.id) return '<p class="dz"><button type="button" class="btn danger small" id="dearch">' + t('dr_arch_btn') + '</button></p>';
+    var reasons = [['', t('dr_pick')]].concat(DR().REASONS.map(function (r) { return [r, t('dr_ar_' + r)]; }));
+    return '<section class="esec archp" id="darpanel"><h2>' + t('dr_arch_title') + '</h2><p class="wide">' + t('dr_arch_text').replace('{name}', '<b>' + esc(d.name) + '</b>') + '</p><p class="wide mut">' + t('dr_arch_hint') + '</p>' +
+      '<div class="field"><label for="dar_reason">' + t('dr_reason') + '</label><select id="dar_reason" data-a="reason">' + reasons.map(function (o) { return opt(o[0], o[1], dArchDraft.reason); }).join('') + '</select></div>' +
+      '<div class="field"><label for="dar_date">' + t('dr_ar_date') + '</label><input id="dar_date" data-a="date" type="date" value="' + esc(dArchDraft.date) + '"></div>' +
+      '<div class="field"><label for="dar_note">' + t('ar_note') + '</label><textarea id="dar_note" data-a="note" rows="2">' + esc(dArchDraft.note) + '</textarea></div>' +
+      '<p id="darmsg" class="msg wide" role="alert"></p><div class="ebtns wide"><button type="button" class="btn danger solid" id="darok">' + t('dr_ar_confirm').replace('{name}', esc(d.name)) +
+      '</button><button type="button" class="link" id="darno">' + t('e_cancel') + '</button></div></section>';
+  }
+  function archiveDriver(d) {
+    var fb = window.TSL_FB, fs = fb.fs, msg = document.getElementById('darmsg'), Dl = DR();
+    if (!dArchDraft.reason) { msg.textContent = t('ar_req'); return; }
+    var date = dArchDraft.date;
+    if (!Dl.isDate(date) || date > '2100-12-31' || (Dl.isDate(d.hireDate) && date < d.hireDate)) { msg.textContent = t('dr_ar_req_date'); return; }
+    var note = multi(dArchDraft.note), b = fs.writeBatch(fb.db);
+    b.update(fs.doc(fb.db, 'drivers', d.id), { archived: true, archivedAt: fs.serverTimestamp(), archivedBy: user.email, archiveReason: dArchDraft.reason, dismissalDate: date, archiveNote: note, updatedAt: fs.serverTimestamp(), updatedBy: user.email });
+    b.set(dHistRef(fb, d.id), { at: fs.serverTimestamp(), by: user.email, name: d.name, changes: { archived: [false, true], archiveReason: ['', dArchDraft.reason], dismissalDate: ['', date], archiveNote: ['', note] } });
+    dArchId = null; dArchDraft = null; dFlash = 'dr_ar_done';
+    b.commit().catch(function () { dFlash = 'e_err'; render(); });
+    render();
+  }
+  function restoreDriver(d) {
+    var fb = window.TSL_FB, fs = fb.fs;
+    if (!window.confirm(t('dr_ar_restore_confirm').replace('{name}', d.name))) return;
+    var b = fs.writeBatch(fb.db), del = fs.deleteField();
+    b.update(fs.doc(fb.db, 'drivers', d.id), { archived: del, archivedAt: del, archivedBy: del, archiveReason: del, archiveNote: del, dismissalDate: del, updatedAt: fs.serverTimestamp(), updatedBy: user.email });
+    b.set(dHistRef(fb, d.id), { at: fs.serverTimestamp(), by: user.email, name: d.name, changes: { archived: [true, false], dismissalDate: [dcur(d, 'dismissalDate'), ''] } });
+    dFlash = 'dr_ar_restored';
+    b.commit().catch(function () { dFlash = 'e_err'; render(); });
+    render();
+  }
+
+  /* ---- однократный импорт водителей ---- */
+  function importDriversView() {
+    return '<div class="page"><h1><span class="ico">' + svg('drivers') + '</span>' + t('dr_imp_title') + '</h1><p class="lead">' + t('dr_imp_desc') + '</p>' +
+      '<p><label class="btn pick">' + t('imp_pick') + '<input id="impf" type="file" accept=".json,application/json" hidden></label></p>' +
+      '<div id="impr"></div><p><a class="back" href="#/drivers">' + t('s_drivers') + '</a></p></div>';
+  }
+  function bindImportDrivers() {
+    var inp = document.getElementById('impf'), out = document.getElementById('impr');
+    function note(k, ok) { out.innerHTML = '<p class="msg' + (ok ? ' ok' : '') + '">' + t(k) + '</p>'; }
+    function more(k) { out.insertAdjacentHTML('beforeend', '<p class="msg">' + t(k) + '</p>'); }
+    inp.addEventListener('change', function () {
+      var f = inp.files[0];
+      if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { check(rd.result); };
+      rd.onerror = function () { note('imp_file_err'); };
+      rd.readAsText(f);
+    });
+    function check(text) {
+      var data, Dl = DR(), fb = window.TSL_FB;
+      try { data = JSON.parse(text); } catch (e) { return note('imp_file_err'); }
+      var errs = Dl.validate(data), ds = Array.isArray(data.drivers) ? data.drivers : [];
+      var sum = Dl.summarize(ds), exp = data.expected || {}, same = true, seen = {};
+      Object.keys(sum).concat(Object.keys(exp)).forEach(function (k) { seen[k] = 1; });
+      var rows = Object.keys(seen).sort().map(function (k) {
+        var has = k in exp, got = sum[k] || 0, ok = !has || exp[k] === got;
+        if (!ok) same = false;
+        return '<tr' + (ok ? '' : ' class="bad"') + '><td>' + esc(k) + '</td><td>' + got + '</td><td>' + (has ? exp[k] : '—') + '</td><td>' + (has ? (ok ? '✔' : '✖') : '') + '</td></tr>';
+      });
+      var html = '<h2>' + t('imp_report') + '</h2><div class="tablewrap"><table class="rep"><tr><th>' + t('imp_c1') + '</th><th>' + t('imp_c2') + '</th><th>' + t('imp_c3') + '</th><th></th></tr>' + rows.join('') + '</table></div>';
+      if (errs.length) html += '<p class="msg">' + t('imp_errors') + '</p><ul class="errs">' + errs.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+      else html += same ? '<p class="msg ok">' + t('imp_match') + '</p>' : '<p class="msg">' + t('imp_mismatch') + '</p>';
+      out.innerHTML = html;
+      if (errs.length || !same) return;
+      if (!fb || !fb.fs) return more('imp_err');
+      fb.fs.getDoc(fb.fs.doc(fb.db, 'meta', 'importDrivers')).then(function (s) {
+        if (s.exists()) return more('dr_imp_already');
+        out.insertAdjacentHTML('beforeend', '<p><button type="button" class="btn" id="impw">' + t('imp_write') + '</button></p><p id="impm" class="msg"></p>');
+        document.getElementById('impw').addEventListener('click', function () { write(data); });
+      }, function () { more('imp_err'); });
+    }
+    function write(data) {
+      var fb = window.TSL_FB, fs = fb.fs, b = document.getElementById('impw'), m = document.getElementById('impm');
+      if (!window.confirm(t('dr_imp_confirm').replace('{n}', data.drivers.length))) return;
+      b.disabled = true; m.className = 'msg'; m.textContent = t('imp_wait');
+      var batch = fs.writeBatch(fb.db);
+      data.drivers.forEach(function (d) {
+        batch.set(fs.doc(fb.db, 'drivers', d.id), { name: d.name, phone: d.phone, hireDate: d.hireDate, citizenship: d.citizenship, status: d.status, notes: '',
+          sheetRow: d.sheetRow || null, importRaw: d.importRaw || {}, source: 'Tabela', createdAt: fs.serverTimestamp(), createdBy: user.email, updatedAt: fs.serverTimestamp() });
+      });
+      batch.set(fs.doc(fb.db, 'meta', 'importDrivers'), { done: true, count: data.drivers.length, exportedAt: data.exportedAt || '', at: fs.serverTimestamp() });
+      batch.commit().then(function () { m.className = 'msg ok'; m.textContent = t('dr_imp_done'); },
+        function () { b.disabled = false; m.className = 'msg'; m.textContent = t('imp_err'); });
+    }
+  }
+
   function render() {
     var r = route();
     document.documentElement.lang = lang;
@@ -588,16 +953,20 @@
     $out.hidden = !user;
     $out.setAttribute('aria-label', t('logout'));
     $out.title = t('logout');
-    $view.className = user && (r === 'fleet' || r.indexOf('fleet/') === 0) ? 'wide' : '';
+    $view.className = user && (r === 'fleet' || r.indexOf('fleet/') === 0 || r === 'drivers' || r.indexOf('drivers/') === 0) ? 'wide' : '';
     if (!user) {
       $nav.innerHTML = '';
       $view.innerHTML = user === undefined ? (failed ? failView() : splash()) : loginView();
       bindGuest();
       return;
     }
-    renderNav(r.split('/')[0]);
-    $view.innerHTML = (r === 'import' ? importView() : r === 'fleet' ? fleetView() : r === 'fleet/new' ? addView() : r.indexOf('fleet/') === 0 ? vehicleView(r.slice(6)) : r ? section(r) : home()) + (dbState ? '<p class="sync">' + t('db_' + dbState) + '</p>' : '');
+    renderNav(r === 'import-drivers' ? 'drivers' : r.split('/')[0]);
+    $view.innerHTML = (r === 'import' ? importView() : r === 'import-drivers' ? importDriversView() : r === 'drivers' ? driversView() : r === 'drivers/new' ? drAddView() : r.indexOf('drivers/') === 0 ? driverView(r.slice(8)) : r === 'fleet' ? fleetView() : r === 'fleet/new' ? addView() : r.indexOf('fleet/') === 0 ? vehicleView(r.slice(6)) : r ? section(r) : home()) + (dbState ? '<p class="sync">' + t('db_' + dbState) + '</p>' : '');
     if (r === 'import') bindImport();
+    if (r === 'import-drivers') bindImportDrivers();
+    if (r === 'drivers') bindDrivers();
+    if (r === 'drivers/new') bindDrAdd();
+    else if (r.indexOf('drivers/') === 0) bindDriver(r.slice(8));
     if (r === 'fleet') bindFleet();
     if (r === 'fleet/new') bindAdd();
     else if (r.indexOf('fleet/') === 0) { bindVehicle(r.slice(6)); bindEdit(r.slice(6)); }
@@ -611,12 +980,14 @@
   });
   window.addEventListener('tsl-auth', function (e) {
     clearTimeout(timer); failed = false; user = e.detail.user;
-    if (user) startFleet(); else { stopFleet(); dbState = ''; }
+    if (user) { startFleet(); startDrivers(); } else { stopFleet(); stopDrivers(); dbState = ''; }
     render();
   });
   window.addEventListener('tsl-db', function (e) { dbState = e.detail.state; if (user) render(); });
   window.addEventListener('hashchange', function () {
-    flash = flashNext; flashNext = '';
+    flash = flashNext; flashNext = ''; dFlash = dFlashNext; dFlashNext = '';
+    if (dArchId && route() !== 'drivers/' + dArchId) { dArchId = null; dArchDraft = null; }
+    if (dEditId && route() !== 'drivers/' + dEditId) { dEditId = null; dDraft = null; }
     if (archId && route() !== 'fleet/' + archId) { archId = null; archDraft = null; }
     if (editId && route() !== 'fleet/' + editId) { editId = null; draft = null; }
     render(); window.scrollTo(0, 0); $view.focus({ preventScroll: true });

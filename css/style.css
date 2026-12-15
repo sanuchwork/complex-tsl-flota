@@ -189,3 +189,9 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .archbox{margin:8px 0 14px;padding:12px 14px;border:1px solid #C9C3C2;border-left:5px solid #6B6461;border-radius:10px;background:#F1EEED;display:grid;gap:8px;justify-items:start}
 .archbox p{margin:0;font-size:14px;color:var(--mut)}
 .archp{margin-top:16px;border-color:#E6B3AE}
+
+.dname{font-family:Montserrat,Inter,system-ui,sans-serif;font-size:18px;font-weight:700;margin:0}
+h1.dname{font-size:26px;margin:8px 0 10px}
+.phone{font-size:18px}
+.phact{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.field small{font-size:13px;line-height:1.4}

@@ -2,7 +2,7 @@
 const fs = require('fs'), vm = require('vm'); let bad = 0;
 const ok = (c, m) => { if (!c) { console.log('FAIL:', m); bad++; } };
 const ctx = { window: {} }; vm.createContext(ctx);
-['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx));
+['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/driverlib.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx));
 const app = fs.readFileSync('js/app.js', 'utf8'), sw = fs.readFileSync('sw.js', 'utf8');
 new vm.Script(app); new vm.Script(sw);
 const D = ctx.window.TSL_I18N, C = ctx.window.TSL, S = ['fleet', 'drivers', 'protocols', 'parts', 'services'];
@@ -76,4 +76,46 @@ ok(/getDocs/.test(fb) && /orderBy/.test(fb) && app.includes("'history'"), 'ис�
   'ar_sold', 'ar_scrapped', 'ar_accident', 'ar_other', 'ar_done', 'ar_banner', 'ar_active', 'ar_restore', 'ar_restore_confirm', 'ar_restored', 'l_archive'].forEach(k => ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
 ok(!/\.delete\(\s*fs\.doc\([^)]*'vehicles'/.test(app) && !/b\.delete\([^)]*vehicles/.test(app), 'автомобили не должны удаляться из базы (только архив)');
 ok(app.includes('archived: true') && app.includes('archived: del'), 'архив и возврат не подключены');
+
+// ---- водители ----
+const DL = ctx.window.TSL_DRIVERS, ymd = (y, m, d) => y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+ok(DL && DL.CIT.join() === 'PL,UA,BY', 'водители: гражданства PL, UA, BY');
+const mo = (a, b) => DL.months(a, b);
+ok(mo('2026-12-01', '2026-12-15') === 0 && mo('2026-11-15', '2026-12-15') === 1 && mo('2026-10-16', '2026-12-15') === 1 && mo('2026-10-15', '2026-12-15') === 2, 'стаж: границы месяцев');
+ok(mo('2025-08-15', '2026-12-15') === 16 && mo('2025-12-15', '2026-12-14') === 11 && mo('2025-12-15', '2026-12-15') === 12 && mo('2024-12-15', '2026-12-15') === 24, 'стаж: годы и месяцы');
+ok(mo('2026-01-31', '2026-02-28') === 1 && mo('2026-01-31', '2026-02-27') === 0 && mo('2026-12-20', '2026-12-15') === 0 && mo('bad', '2026-12-15') === null, 'стаж: конец месяца, будущая дата, плохая дата');
+// склонения и тексты стажа (как в app.js)
+const plr = (lg, n, f) => f[new Intl.PluralRules(lg).select(n)] || f.other;
+const sen = (lg, m) => { const T = D[lg]; if (m < 1) return T.dr_lt1; const y = Math.floor(m / 12), r = m % 12, o = []; if (y) o.push(y + ' ' + plr(lg, y, T.dr_yr)); if (r) o.push(r + ' ' + plr(lg, r, T.dr_mo)); return o.join(' '); };
+const exp = { ru: { 0: 'меньше месяца', 1: '1 месяц', 2: '2 месяца', 5: '5 месяцев', 11: '11 месяцев', 12: '1 год', 16: '1 год 4 месяца', 24: '2 года', 60: '5 лет', 135: '11 лет 3 месяца', 253: '21 год 1 месяц', 265: '22 года 1 месяц' },
+  pl: { 0: 'mniej niż miesiąc', 1: '1 miesiąc', 2: '2 miesiące', 5: '5 miesięcy', 12: '1 rok', 16: '1 rok 4 miesiące', 24: '2 lata', 60: '5 lat', 265: '22 lata 1 miesiąc' },
+  en: { 0: 'less than a month', 1: '1 month', 2: '2 months', 12: '1 year', 16: '1 year 4 months', 24: '2 years' } };
+Object.keys(exp).forEach(lg => Object.keys(exp[lg]).forEach(m => ok(sen(lg, +m) === exp[lg][m], 'стаж ' + lg + ' ' + m + ': «' + sen(lg, +m) + '» вместо «' + exp[lg][m] + '»')));
+ok(DL.phoneOk('+48698320160') && DL.phoneOk('+375 29 123 45 67') && DL.phoneOk('+380501234567') && !DL.phoneOk('48698320160') && !DL.phoneOk('+48') && !DL.phoneOk('+48 abc') && !DL.phoneOk('') && !DL.phoneOk('0048698320160'), 'телефон: проверка «+»');
+ok(DL.phoneShow('+48698320160') === '+48 698 320 160' && DL.phoneShow('+375291234567') === '+375 29 123 45 67' && DL.cleanPhone(' +48 (698) 320-160 ') === '+48698320160', 'телефон: формат показа и очистка');
+const dA = { id: 'd1', name: 'Dzmitry Karpovich', phone: '+48698320160', hireDate: '2020-01-10', citizenship: 'BY', status: 'active' }, dB = { id: 'd2', name: 'Łukasz Żak', phone: '+380501234567', hireDate: '2023-05-01', citizenship: 'UA', status: 'sick' }, dC = { id: 'd3', name: 'Adam Nowak', phone: '+48600100200', hireDate: '', citizenship: 'PL', status: 'flota' };
+const dm = (d, q, f) => DL.matches(d, { q: q || '', f: f || {} });
+ok(dm(dB, 'lukasz zak') && dm(dB, 'ŁUKASZ') && dm(dA, 'karp') && !dm(dB, 'karp') && dm(dA, '698 320') && dm(dA, '+48698') && !dm(dB, '698320'), 'водители: поиск по имени (без польских букв) и телефону');
+ok(dm(dA, '', { cit: 'BY' }) && !dm(dB, '', { cit: 'BY' }) && dm(dB, '', { status: 'sick' }) && !dm(dA, '', { status: 'sick' }) && dm(dC, '', { cit: 'PL', status: 'flota' }), 'водители: фильтры');
+const nm = l => l.map(x => x.id).join();
+ok(nm(DL.sorted([dB, dC, dA], 'name')) === 'd3,d1,d2', 'водители: сортировка по имени А→Я');
+ok(nm(DL.sorted([dB, dC, dA], 'sen_desc')) === 'd1,d2,d3' && nm(DL.sorted([dB, dC, dA], 'sen_asc')) === 'd2,d1,d3', 'водители: сортировка по стажу в обе стороны, без даты в конце');
+const mkD = o => ({ version: 1, drivers: [Object.assign({ id: 'd1', name: 'Adam Nowak', phone: '+48600100200', hireDate: '2020-01-10', citizenship: 'PL', status: 'active' }, o)] });
+ok(DL.validate(mkD({})).length === 0, 'validate водителей: корректная запись отклонена');
+[{ phone: '48600100200' }, { phone: '+48 600 100 200' }, { name: ' Adam  Nowak' }, { name: '' }, { hireDate: '2020-02-30' }, { hireDate: '' }, { citizenship: 'DE' }, { status: 'fired' }, { id: 'x1' }].forEach(o => ok(DL.validate(mkD(o)).length > 0, 'validate водителей: должна отклоняться ' + JSON.stringify(o)));
+ok(DL.validate({ version: 1, drivers: [mkD({}).drivers[0], { id: 'd2', name: 'adam nowak', phone: '+48600100201', hireDate: '2020-01-10', citizenship: 'PL', status: 'active' }] }).length > 0, 'validate водителей: повтор имени');
+ok(DL.validate({ version: 1, drivers: [] }).length > 0 && DL.validate(null).length > 0, 'validate водителей: пустой файл');
+const SM = DL.summarize([{ id: 'd1', name: 'A B', phone: '+48600100200', hireDate: '2020-01-10', citizenship: 'PL', status: 'flota', importRaw: { A: 'A  B', B: '48600100200' }, fixes: ['status'] }]);
+ok(SM['всего'] === 1 && SM['статус: flota'] === 1 && SM['телефон: «+» восстановлен'] === 1 && SM['имя: убраны лишние пробелы'] === 1 && SM['исправлено по указанию: status'] === 1, 'summarize водителей');
+ok(fs.readdirSync('.').every(f => !/drivers-import/i.test(f)), 'файл с данными водителей не должен лежать в проекте (репозиторий публичный)');
+ok(/driverlib/.test(sw) && /driverlib/.test(fs.readFileSync('index.html', 'utf8')), 'driverlib не подключён');
+ok(!/\.delete\(\s*fs\.doc\([^)]*'drivers'/.test(app) && !/b\.delete\([^)]*drivers/.test(app) && !/batch\.delete/.test(app), 'водители не должны удаляться из базы (только архив)');
+ok(app.includes("'importDrivers'") && app.includes("archived: true") && /dismissalDate: date/.test(app), 'импорт-замок и архив с датой увольнения подключены');
+ok(!/tel:' \+ [^;]*\.click|location\.href\s*=\s*['"]tel/.test(app), 'звонок только по нажатию на ссылку, без автозвонка');
+ok(/id="dcall" href="tel:/.test(app) && /isMobile\(\) \?/.test(app), 'кнопка «Позвонить» только на телефоне');
+ok(['dr_mo', 'dr_yr'].every(k => ['ru', 'pl', 'en'].every(l => typeof D[l][k] === 'object')), 'склонения месяцев и лет');
+['dr_search', 'dr_sort_name', 'dr_sort_desc', 'dr_sort_asc', 'dr_cit', 'dr_status', 'dr_nodata', 'dr_error', 'dr_none', 'dr_st_active', 'dr_st_flota', 'dr_st_sick', 'dr_st_leave', 'c_PL', 'c_UA', 'c_BY', 'dr_sen', 'dr_lt1', 'dr_name', 'dr_phone', 'dr_hire', 'dr_notes', 'dr_dismiss',
+  'dr_add', 'dr_add_title', 'dr_added', 'dr_save_new', 'dr_copy', 'dr_copied', 'dr_copy_fail', 'dr_call', 'dr_phone_hint', 'dr_req_name', 'dr_req_phone', 'dr_req_hire', 'dr_req_cit', 'dr_dup', 'dr_dup_arch', 'dr_dup_phone', 'dr_status_hint', 'dr_arch_btn', 'dr_arch_title', 'dr_arch_text', 'dr_arch_hint',
+  'dr_reason', 'dr_pick', 'dr_ar_fired', 'dr_ar_resigned', 'dr_ar_other', 'dr_ar_date', 'dr_ar_req_date', 'dr_ar_confirm', 'dr_ar_done', 'dr_ar_banner', 'dr_ar_restore', 'dr_ar_restore_confirm', 'dr_ar_restored', 'dr_archive', 'dr_back_active', 'dr_sen_to', 'dr_load_file', 'dr_imp_title', 'dr_imp_desc', 'dr_imp_confirm', 'dr_imp_done', 'dr_imp_already']
+  .forEach(k => ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
 console.log(bad ? bad + ' проблем(а)' : 'ВСЁ В ПОРЯДКЕ'); process.exit(bad ? 1 : 0);
