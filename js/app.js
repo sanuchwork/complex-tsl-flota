@@ -52,7 +52,7 @@
     var p = h.split('/');
     if (p[0] === 'fleet' && (p[1] === 'new' || /^v\d+$/.test(p[1] || ''))) return 'fleet/' + p[1];
     if (p[0] === 'drivers' && (p[1] === 'new' || /^d\d+$/.test(p[1] || ''))) return 'drivers/' + p[1];
-    return h === 'import' || h === 'import-drivers' || SECTIONS.indexOf(h) > -1 ? h : '';
+    return h === 'import' || h === 'import-drivers' || h === 'link-drivers' || SECTIONS.indexOf(h) > -1 ? h : '';
   }
 
   function renderLang() {
@@ -145,8 +145,9 @@
     if (!user) return;
     var r = route();
     if ((editId || archId) && (r === 'fleet/' + editId || r === 'fleet/' + archId)) return;   // не стираем форму
+    if (asg && r === 'fleet/' + asg.vid) return;   // не стираем панель смены водителя
     if (r === 'fleet' && document.activeElement && document.activeElement.id === 'fq') paintFleet();   // не мешаем набирать поиск
-    else if (r === '' || r.indexOf('fleet') === 0) render();
+    else if (r === '' || r.indexOf('fleet') === 0 || r === 'link-drivers') render();
   }
   function chip(cls, icon, text) { return '<span class="chip ' + cls + '">' + svg(icon) + esc(text) + '</span>'; }
   function daysText(n) { return n + ' ' + plural(n, t('days')); }
@@ -163,7 +164,7 @@
   function slot(h) { return '<span class="slot">' + (h || '') + '</span>'; }
   function chips(v) { return '<div class="chips' + (v.archived ? ' arch' : '') + '">' + (v.archived ? slot(chip('warn', 'alert', archLabel(v))) : '') + slot(locChip(v)) + slot(statusChip(v)) + slot(adblueChip(v)) + slot(inspChip(v)) + '</div>'; }
   function urgentBox(v) { return '<div class="urgent">' + svg('alert') + '<div><b>' + t('l_urgent') + '</b><p>' + esc(v.urgentNote) + '</p></div></div>'; }
-  function driverText(v) { return v.driverName ? esc(v.driverName) : '<span class="mut">—</span>'; }
+  function driverText(v) { return v.driverId ? '<span class="dlink" data-go="' + esc(v.driverId) + '">' + esc(v.driverName) + '</span>' : v.driverName ? esc(v.driverName) : '<span class="mut">—</span>'; }
   function row(v) {
     return '<a class="row frow' + (v.archived ? ' farch' : '') + '" href="#/fleet/' + v.id + '"><div class="r1"><b class="plate">' + esc(v.plate) + '</b><span class="mm">' + esc(v.makeModel) + '</span>' +
       (v.urgentNote ? '<span class="urg" role="img" aria-label="' + esc(t('l_urgent')) + '">' + svg('alert') + '</span>' : '') + '</div>' +
@@ -202,7 +203,7 @@
       sel('body', t('f_body'), body) + sel('fwd', t('f_fwd'), uniq('forwarder')) +
       '<label class="fsel"><span>' + t('f_sort') + '</span><select id="fsort">' + opt('no', t('f_sort_no'), fl.sort) + opt('insp', t('f_sort_insp'), fl.sort) + '</select></label>' +
       chk('urgent', t('f_urgent')) + chk('nodriver', t('f_nodriver')) + '<button type="button" class="link" id="freset">' + t('f_reset') + '</button></div>';
-    return head + bar + panel + '<p class="count" id="fcount"></p><div id="fl"></div></div>';
+    return head + linkBanner() + bar + panel + '<p class="count" id="fcount"></p><div id="fl"></div></div>';
   }
   function syncView() {
     document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === fl.view)); });
@@ -240,6 +241,12 @@
       paintFleet();
     });
     document.getElementById('freset').addEventListener('click', function () { fl.f = {}; fl.q = ''; fl.sort = 'no'; render(); });
+    // имя водителя в списке ведёт в его карточку (сама строка ведёт в карточку авто)
+    document.getElementById('fl').addEventListener('click', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('[data-go]') : null;
+      if (!el) return;
+      e.preventDefault(); e.stopPropagation(); location.hash = '#/drivers/' + el.getAttribute('data-go');
+    });
     syncView(); paintFleet();
   }
   function vehicleView(id) {
@@ -252,10 +259,10 @@
     var dep = v.noDeparture ? esc(t('dep_none')) : v.plannedDeparture ? esc(dt(v.plannedDeparture)) : '';
     return '<div class="page vehicle">' + back + flashHtml() + archBanner(v) + (v.urgentNote ? urgentBox(v) : '') +
       '<div class="vh"><div class="phcol">' + bigPhoto(v) + (editId === id ? '' : photoControls(v)) + '</div><div><h1 class="plate">' + esc(v.plate) + '</h1><p class="lead">' + esc(v.makeModel) + ' · ' + esc(BODY[v.bodyType] || '') + '</p>' + chips(v) + (editId === id ? '' : '<p class="ebar"><button type="button" class="btn small" id="ebtn">' + t('e_edit') + '</button></p>') + '</div></div>' +
-      (editId === id ? editForm() : '<dl class="kvs">' + kv(t('l_driver'), esc(v.driverName)) + kv(t('l_fwd'), esc(v.forwarder)) + kv(t('l_loc'), esc(v.location)) +
+      (editId === id ? editForm() : '<dl class="kvs">' + kv(t('l_driver'), driverLink(v)) + kv(t('l_fwd'), esc(v.forwarder)) + kv(t('l_loc'), esc(v.location)) +
       kv(t('l_status'), v.workStatus ? esc(t('ws_' + v.workStatus)) : '') + kv(t('l_dep'), dep) + kv('AdBlue', v.adblue ? esc(t(v.adblue === 'ok' ? 'a_ok' : 'a_missing')) : '') +
       kv(t('l_insp'), v.inspectionDue ? esc(dt(v.inspectionDue)) : '') + kv(t('l_tacho'), v.tachoSeal ? esc(t('ts_' + v.tachoSeal)) : '') + kv(t('l_parts'), esc(v.onboardParts)) +
-      kv(t('l_notes'), esc(v.notes)) + kv(t('l_no'), esc(v.internalNo)) + '</dl>' + historyBlock() + archBlock(v)) + '</div>';
+      kv(t('l_notes'), esc(v.notes)) + kv(t('l_no'), esc(v.internalNo)) + '</dl>' + asgBlock(v) + asgHistBlock('v') + historyBlock() + archBlock(v)) + '</div>';
   }
 
   /* ---- фото автомобиля: добавить, заменить, удалить ---- */
@@ -317,7 +324,7 @@
   }
 
   /* ---- редактирование карточки автомобиля ---- */
-  var FIELDS = ['plate', 'makeModel', 'bodyType', 'driverName', 'forwarder', 'location', 'workStatus', 'plannedDeparture', 'noDeparture', 'adblue', 'inspectionDue', 'tachoSeal', 'onboardParts', 'notes', 'urgentNote'];
+  var FIELDS = ['plate', 'makeModel', 'bodyType', 'forwarder', 'location', 'workStatus', 'plannedDeparture', 'noDeparture', 'adblue', 'inspectionDue', 'tachoSeal', 'onboardParts', 'notes', 'urgentNote'];
   var LBL = { plate: 'l_plate', makeModel: 'l_model', bodyType: 'l_body', driverName: 'l_driver', forwarder: 'l_fwd', location: 'l_loc', workStatus: 'l_status', plannedDeparture: 'l_dep', noDeparture: 'l_dep',
     inspectionDue: 'l_insp', tachoSeal: 'l_tacho', onboardParts: 'l_parts', notes: 'l_notes', urgentNote: 'l_urgent', archived: 'l_archive', archiveReason: 'ar_reason', archiveNote: 'ar_note', internalNo: 'l_no' };
   var editId = null, draft = null, flash = '', flashNext = '', archId = null, archDraft = null;
@@ -347,7 +354,7 @@
     function sec(title, html) { return '<section class="esec"><h2>' + title + '</h2>' + html + '</section>'; }
     return '<div class="eform" id="eform">' +
       sec(t('e_sec_main'), (mode === 'new' ? fld('internalNo', t('l_no'), einp('internalNo', 'number', ' min="1" step="1" inputmode="numeric"')) : '') + fld('plate', t('l_plate'), einp('plate', 'text', ' autocapitalize="characters" autocomplete="off"')) + fld('makeModel', t('l_model'), einp('makeModel', 'text')) +
-        fld('bodyType', t('l_body'), esel('bodyType', [['', '—']].concat(Object.keys(BODY).map(function (k) { return [k, BODY[k]]; })))) + fld('driverName', t('l_driver'), einp('driverName', 'text')) +
+        fld('bodyType', t('l_body'), esel('bodyType', [['', '—']].concat(Object.keys(BODY).map(function (k) { return [k, BODY[k]]; })))) +
         fld('forwarder', t('l_fwd'), einp('forwarder', 'text', ' list="dl_fwd" autocomplete="off"') + dlist('dl_fwd', 'forwarder'))) +
       sec(t('e_sec_state'), fld('location', t('l_loc'), einp('location', 'text', ' list="dl_loc" autocomplete="off"') + dlist('dl_loc', 'location')) +
         fld('workStatus', t('l_status'), esel('workStatus', [['', t('ws_none')], ['repair', t('ws_repair')], ['service', t('ws_service')], ['ready', t('ws_ready')]])) +
@@ -399,6 +406,7 @@
     b.update(fs.doc(fb.db, 'vehicles', v.id), patch);
     b.set(fs.doc(fs.collection(fb.db, 'vehicles', v.id, 'history')), { at: fs.serverTimestamp(), by: user.email, plate: n.plate, changes: changes });
     if (patch.plate && hasPhoto(v)) b.update(fs.doc(fb.db, 'photos', v.id), { plate: n.plate });
+    if (patch.plate && drById(v.driverId)) b.update(fs.doc(fb.db, 'drivers', v.driverId), { plate: n.plate });
     editId = null; draft = null; flash = 'e_saved';
     b.commit().catch(function () { flash = 'e_err'; render(); });
     render();
@@ -415,6 +423,7 @@
     var eb = document.getElementById('ebtn'), hd = document.getElementById('hist');
     if (eb) eb.addEventListener('click', function () { editId = id; draft = draftFrom(v); flash = ''; render(); });
     if (hd) hd.addEventListener('toggle', function () { if (hd.open) loadHistory(id); });
+    bindAsg(v); bindAsgHist('v', id);
     var ea = document.getElementById('earch'), er = document.getElementById('erestore'), ap = document.getElementById('arpanel');
     if (ea) ea.addEventListener('click', function () { archId = id; archDraft = { reason: '', note: '' }; render(); });
     if (er) er.addEventListener('click', function () { restore(v); });
@@ -508,6 +517,12 @@
     var note = multi(archDraft.note), b = fs.writeBatch(fb.db);
     b.update(fs.doc(fb.db, 'vehicles', v.id), { archived: true, archivedAt: fs.serverTimestamp(), archivedBy: user.email, archiveReason: archDraft.reason, archiveNote: note, updatedAt: fs.serverTimestamp(), updatedBy: user.email });
     b.set(histRef(fb, v.id), { at: fs.serverTimestamp(), by: user.email, plate: v.plate, changes: { archived: [false, true], archiveReason: ['', archDraft.reason], archiveNote: ['', note] } });
+    if (v.driverId) {   // водитель снимается с авто датой снятия с учёта
+      var day = today();
+      if (v.assignId) closeA(b, fb, v.assignId, AS().canClose(v.assignFrom, day) ? day : v.assignFrom, '');
+      if (drById(v.driverId)) b.update(fs.doc(fb.db, 'drivers', v.driverId), unlinkDriver(fs));
+      b.update(fs.doc(fb.db, 'vehicles', v.id), unlinkVehicle(fs));
+    }
     archId = null; archDraft = null; flash = 'ar_done';
     b.commit().catch(function () { flash = 'e_err'; render(); });
     render();
@@ -521,6 +536,217 @@
     flash = 'ar_restored';
     b.commit().catch(function () { flash = 'e_err'; render(); });
     render();
+  }
+
+
+  /* ---- закрепление авто за водителями: назначить, сменить, снять, история ---- */
+  // Текущее закрепление хранится в карточках (у авто driverId/assignId/assignFrom, у водителя vehicleId/plate/assignId/assignFrom),
+  // а вся история - в коллекции assignments. Записи истории не удаляются и не правятся задним числом, только помечаются как ошибочные.
+  var WHO = ['Mykola', 'Patryk'];
+  var asg = null;   // открытая панель: { vid, mode: 'set'|'clear', driverId, date, who }
+  var asgCache = {};
+  function AS() { return window.TSL_ASSIGN; }
+  function today() { return DR().iso(new Date()); }
+  function loadWho() { try { var s = localStorage.getItem('tsl.who'); if (WHO.indexOf(s) > -1) return s; } catch (e) {} return ''; }
+  function saveWho(w) { try { localStorage.setItem('tsl.who', w); } catch (e) {} }
+  function drById(id) { return id ? drivers.filter(function (x) { return x.id === id; })[0] : null; }
+  function vById(id) { return id ? fleet.filter(function (x) { return x.id === id; })[0] : null; }
+  function asRef(fb, id) { return id ? fb.fs.doc(fb.db, 'assignments', id) : fb.fs.doc(fb.fs.collection(fb.db, 'assignments')); }
+  function unlinkVehicle(fs) { var del = fs.deleteField(); return { driverId: del, driverName: '', assignId: del, assignFrom: del, updatedAt: fs.serverTimestamp(), updatedBy: user.email }; }
+  function unlinkDriver(fs) { var del = fs.deleteField(); return { vehicleId: del, plate: del, assignId: del, assignFrom: del }; }
+  function closeA(b, fb, id, date, who) { b.update(asRef(fb, id), { to: date, closedAt: fb.fs.serverTimestamp(), closedBy: user.email, closedWho: who || '' }); }
+  function driverLink(v) { return v.driverId ? '<a href="#/drivers/' + esc(v.driverId) + '">' + esc(v.driverName || '—') + '</a>' : v.driverName ? esc(v.driverName) + ' <small class="mut">(' + esc(t('as_unlinked')) + ')</small>' : ''; }
+  function asgBlock(v) {
+    if (v.archived) return '';
+    if (!asg || asg.vid !== v.id) {
+      return '<p class="asbar"><button type="button" class="btn small" id="asset">' + t(v.driverId || v.driverName ? 'as_change' : 'as_assign') + '</button>' +
+        (v.driverId ? '<button type="button" class="link" id="asclr">' + t('as_clear') + '</button>' : '') + '</p>';
+    }
+    var list = drivers.filter(function (d) { return !d.archived && d.id !== v.driverId; }).sort(function (a, b) { return DR().norm(a.name).localeCompare(DR().norm(b.name)); });
+    var opts = [['', t('as_pick')]].concat(list.map(function (d) { return [d.id, d.name + (d.plate ? ' · ' + d.plate : '')]; }));
+    var who = WHO.map(function (w) { return '<label class="chk"><input type="radio" name="aswho" data-a="who" value="' + w + '"' + (asg.who === w ? ' checked' : '') + '>' + w + '</label>'; }).join('');
+    return '<section class="esec archp" id="aspanel"><h2>' + t(asg.mode === 'clear' ? 'as_title_clear' : v.driverId || v.driverName ? 'as_change' : 'as_assign') + '</h2>' +
+      (asg.mode === 'set' ? '<div class="field"><label for="as_driver">' + t('as_driver') + '</label><select id="as_driver" data-a="driverId">' + opts.map(function (o) { return opt(o[0], o[1], asg.driverId); }).join('') + '</select></div>' : '') +
+      '<div class="field"><label for="as_date">' + t('as_date') + '</label><input id="as_date" data-a="date" type="date" value="' + esc(asg.date) + '"></div>' +
+      '<div class="field wide"><span class="flabel">' + t('as_who') + '</span><div class="who">' + who + '</div></div>' +
+      '<div class="wide asprev" id="asprev">' + asgPreview(v) + '</div>' +
+      '<p id="asmsg" class="msg wide" role="alert"></p><div class="ebtns wide"><button type="button" class="btn solid" id="asok">' + t('as_confirm') + '</button><button type="button" class="link" id="asno">' + t('e_cancel') + '</button></div></section>';
+  }
+  function asgPreview(v) {
+    var out = [], date = DR().isDate(asg.date) ? fmtDate(asg.date) : '…', nd = asg.mode === 'set' ? drById(asg.driverId) : null;
+    if (v.driverId) out.push(t('as_close').replace('{name}', v.driverName).replace('{plate}', v.plate).replace('{date}', date));
+    if (nd && nd.vehicleId && nd.vehicleId !== v.id) out.push(t('as_move').replace('{name}', nd.name).replace(/\{plate\}/g, nd.plate || '').replace('{date}', date));
+    if (nd) out.push(t('as_open').replace('{name}', nd.name).replace('{plate}', v.plate).replace('{date}', date));
+    return out.map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('');
+  }
+  function doAssign(v) {
+    var fb = window.TSL_FB, fs = fb.fs, msg = document.getElementById('asmsg'), A = AS(), date = asg.date;
+    function bad(k, d) { msg.textContent = t(k).replace('{date}', d ? fmtDate(d) : ''); }
+    var nd = asg.mode === 'set' ? drById(asg.driverId) : null;
+    if (asg.mode === 'set' && !nd) return bad('as_req_driver');
+    if (!DR().isDate(date) || date < '2000-01-01' || date > '2100-12-31') return bad('as_req_date');
+    if (!asg.who) return bad('as_req_who');
+    if (v.driverId && !A.canClose(v.assignFrom, date)) return bad('as_req_after', v.assignFrom);
+    if (nd && nd.vehicleId && nd.vehicleId !== v.id && !A.canClose(nd.assignFrom, date)) return bad('as_req_after', nd.assignFrom);
+    var b = fs.writeBatch(fb.db), ts = fs.serverTimestamp(), oldName = v.driverName || '';
+    if (v.driverId) {
+      if (v.assignId) closeA(b, fb, v.assignId, date, asg.who);
+      if (drById(v.driverId)) b.update(fs.doc(fb.db, 'drivers', v.driverId), unlinkDriver(fs));
+    }
+    if (!nd) {
+      b.update(fs.doc(fb.db, 'vehicles', v.id), unlinkVehicle(fs));
+      b.set(histRef(fb, v.id), { at: ts, by: user.email, plate: v.plate, changes: { driverName: [oldName, ''] } });
+    } else {
+      var ov = nd.vehicleId && nd.vehicleId !== v.id ? vById(nd.vehicleId) : null;
+      if (nd.assignId && ov) closeA(b, fb, nd.assignId, date, asg.who);
+      if (ov) {
+        b.update(fs.doc(fb.db, 'vehicles', ov.id), unlinkVehicle(fs));
+        b.set(histRef(fb, ov.id), { at: ts, by: user.email, plate: ov.plate, changes: { driverName: [ov.driverName || '', ''] } });
+      }
+      var ref = asRef(fb);
+      b.set(ref, { vehicleId: v.id, plate: v.plate, driverId: nd.id, driverName: nd.name, from: date, fromUnknown: false, to: '', source: 'manual', who: asg.who, by: user.email, createdAt: ts });
+      b.update(fs.doc(fb.db, 'vehicles', v.id), { driverId: nd.id, driverName: nd.name, assignId: ref.id, assignFrom: date, updatedAt: ts, updatedBy: user.email });
+      b.update(fs.doc(fb.db, 'drivers', nd.id), { vehicleId: v.id, plate: v.plate, assignId: ref.id, assignFrom: date });
+      b.set(histRef(fb, v.id), { at: ts, by: user.email, plate: v.plate, changes: { driverName: [oldName, nd.name] } });
+    }
+    saveWho(asg.who);
+    flash = nd ? 'as_done' : 'as_cleared'; asg = null;
+    b.commit().catch(function () { flash = 'e_err'; render(); });
+    render();
+  }
+  function bindAsg(v) {
+    var s = document.getElementById('asset'), c = document.getElementById('asclr'), p = document.getElementById('aspanel');
+    if (s) s.addEventListener('click', function () { asg = { vid: v.id, mode: 'set', driverId: '', date: today(), who: loadWho() }; flash = ''; render(); });
+    if (c) c.addEventListener('click', function () { asg = { vid: v.id, mode: 'clear', driverId: '', date: today(), who: loadWho() }; flash = ''; render(); });
+    if (!p || !asg || asg.vid !== v.id) return;
+    var on = function (e) {
+      var el = e.target, a = el && el.getAttribute && el.getAttribute('data-a');
+      if (!a) return;
+      asg[a] = el.value;
+      var pv = document.getElementById('asprev'); if (pv) pv.innerHTML = asgPreview(v);
+    };
+    p.addEventListener('input', on); p.addEventListener('change', on);
+    document.getElementById('asno').addEventListener('click', function () { asg = null; render(); });
+    document.getElementById('asok').addEventListener('click', function () { doAssign(v); });
+  }
+
+  // История закреплений: kind 'v' - в карточке авто (кто ездил), 'd' - в карточке водителя (на каких авто).
+  function asgHistBlock(kind) { return '<details class="hist" id="ahist"><summary>' + t(kind === 'v' ? 'as_hist_v' : 'as_hist_d') + '</summary><div id="ahistbox" class="hbox"></div></details>'; }
+  function periodText(a) {
+    var to = a.to || today();
+    if (a.fromUnknown || !DR().isDate(a.from)) return '';
+    var m = DR().months(a.from, to);
+    if (m < 1) { var n = Math.max(0, AS().days(a.from, to)); return n + ' ' + plural(n, t('days')); }
+    var y = Math.floor(m / 12), mo = m % 12, out = [];
+    if (y) out.push(y + ' ' + plural(y, t('dr_yr')));
+    if (mo) out.push(mo + ' ' + plural(mo, t('dr_mo')));
+    return out.join(' ');
+  }
+  function asgRow(a, kind) {
+    var cur = !a.to && !a.void, d = drById(a.driverId), v = vById(a.vehicleId);
+    var who = kind === 'v' ? '<a href="#/drivers/' + esc(a.driverId) + '">' + esc(d ? d.name : a.driverName) + '</a>' : '<a href="#/fleet/' + esc(a.vehicleId) + '">' + esc(v ? v.plate : a.plate) + '</a>';
+    var span = (a.fromUnknown ? t('as_start') : fmtDate(a.from)) + ' → ' + (a.to ? fmtDate(a.to) : t('as_now')), len = periodText(a);
+    var meta = [a.who, a.by].filter(Boolean).join(' · ');
+    return '<div class="he asrow' + (a.void ? ' void' : '') + '"><div class="hd"><b>' + who + '</b>' + (cur ? ' ' + chip('ok', 'check', t('as_current')) : '') + (a.void ? ' ' + chip('warn', 'alert', t('as_voided')) : '') + '</div>' +
+      '<div class="asspan">' + esc(span) + (len ? ' · ' + esc(len) : '') + '</div>' + (meta ? '<div class="mut">' + esc(meta) + '</div>' : '') +
+      (a.void ? '' : '<button type="button" class="link" data-void="' + esc(a.id) + '">' + t('as_void') + '</button>') + '</div>';
+  }
+  function loadAsg(kind, id) {
+    var fb = window.TSL_FB, fs = fb.fs, box = document.getElementById('ahistbox');
+    if (!box) return;
+    box.textContent = t('loading');
+    fs.getDocs(fs.query(fs.collection(fb.db, 'assignments'), fs.where(kind === 'v' ? 'vehicleId' : 'driverId', '==', id))).then(function (snap) {
+      var el = document.getElementById('ahistbox');
+      if (!el) return;
+      var list = snap.docs.map(function (x) { var a = x.data(); a.id = x.id; asgCache[a.id] = a; return a; });
+      el.innerHTML = list.length ? AS().sorted(list).map(function (a) { return asgRow(a, kind); }).join('') : esc(t('as_empty'));
+    }, function () { var el = document.getElementById('ahistbox'); if (el) el.textContent = t('e_err'); });
+  }
+  function bindAsgHist(kind, id) {
+    var hd = document.getElementById('ahist'), box = document.getElementById('ahistbox');
+    if (!hd) return;
+    hd.addEventListener('toggle', function () { if (hd.open) loadAsg(kind, id); });
+    box.addEventListener('click', function (e) {
+      var el = e.target, vid = el && el.getAttribute && el.getAttribute('data-void');
+      if (vid) voidAsg(asgCache[vid], kind, id);
+    });
+  }
+  function voidAsg(a, kind, id) {
+    if (!a || a.void || !window.confirm(t('as_void_confirm'))) return;
+    var fb = window.TSL_FB, fs = fb.fs, b = fs.writeBatch(fb.db), ts = fs.serverTimestamp(), v = vById(a.vehicleId), d = drById(a.driverId);
+    b.update(asRef(fb, a.id), { void: true, voidAt: ts, voidBy: user.email });
+    if (!a.to && v && v.assignId === a.id) {
+      b.update(fs.doc(fb.db, 'vehicles', v.id), unlinkVehicle(fs));
+      b.set(histRef(fb, v.id), { at: ts, by: user.email, plate: v.plate, changes: { driverName: [v.driverName || '', ''] } });
+    }
+    if (!a.to && d && d.assignId === a.id) b.update(fs.doc(fb.db, 'drivers', d.id), unlinkDriver(fs));
+    a.void = true;
+    b.commit().then(function () { loadAsg(kind, id); }, function () { var el = document.getElementById('ahistbox'); if (el) el.textContent = t('e_err'); });
+    var el = document.getElementById('ahistbox'); if (el) el.textContent = t('loading');
+  }
+
+  // Однократная связка: водители, вписанные в авто текстом, -> записи раздела «Водители».
+  var lk = null;   // { picks: { vehicleId: driverId | '' | '__clear' }, who }
+  function linkRows() { return AS().autoLink(fleet, drivers); }
+  function unlinkedCount() { return fleet.filter(function (v) { return !v.archived && !v.driverId && String(v.driverName || '').trim(); }).length; }
+  function linkBanner() {
+    var n = fleetState === 'ok' && drState === 'ok' && !fl.arch ? unlinkedCount() : 0;
+    return n ? '<div class="lkban">' + svg('alert') + '<span>' + esc(t('lk_banner').replace('{n}', n)) + '</span><a class="btn small" href="#/link-drivers">' + t('lk_go') + '</a></div>' : '';
+  }
+  function linkView() {
+    var back = '<p><a class="back" href="#/fleet">' + t('s_fleet') + '</a></p>', head = '<div class="page">' + back + '<h1>' + t('lk_title') + '</h1>' + flashHtml();
+    if (fleetState !== 'ok' || drState !== 'ok') return head + '<div class="splash"><p>' + t('loading') + '</p></div></div>';
+    var rows = linkRows();
+    if (!rows.length) return head + '<p class="lead">' + t('lk_none') + '</p></div>';
+    if (!lk) { lk = { picks: {}, who: loadWho() }; rows.forEach(function (r) { lk.picks[r.vehicleId] = r.pick; }); }
+    var act = drivers.filter(function (d) { return !d.archived; }).sort(function (a, b) { return DR().norm(a.name).localeCompare(DR().norm(b.name)); });
+    var body = rows.map(function (r) {
+      var cur = lk.picks[r.vehicleId] === undefined ? '' : lk.picks[r.vehicleId];
+      var opts = [['', t('lk_skip')], ['__clear', t('lk_clear')]].concat(act.map(function (d) { return [d.id, d.name + (d.plate ? ' · ' + t('lk_busy').replace('{plate}', d.plate) : '')]; }));
+      var st = r.state === 'ok' ? chip('ok', 'check', t('lk_ok')) : r.state === 'dup' ? chip('warn', 'alert', t('lk_dupl')) : chip('warn', 'alert', t('lk_need'));
+      return '<div class="lkrow"><div><b class="plate">' + esc(r.plate) + '</b> ' + st + '<div class="mut">' + esc(t('lk_text')) + ': ' + esc(r.text) + '</div></div>' +
+        '<select data-v="' + esc(r.vehicleId) + '" aria-label="' + esc(r.plate) + '">' + opts.map(function (o) { return opt(o[0], o[1], cur); }).join('') + '</select></div>';
+    }).join('');
+    var who = WHO.map(function (w) { return '<label class="chk"><input type="radio" name="lkwho" data-w="1" value="' + w + '"' + (lk.who === w ? ' checked' : '') + '>' + w + '</label>'; }).join('');
+    return head + '<p class="lead">' + t('lk_desc') + '</p><div class="lklist" id="lklist">' + body + '</div>' +
+      '<div class="field"><span class="flabel">' + t('as_who') + '</span><div class="who" id="lkwho">' + who + '</div></div>' +
+      '<p id="lkmsg" class="msg" role="alert"></p><div class="ebtns"><button type="button" class="btn solid" id="lksave">' + t('lk_save') + '</button><a class="link" href="#/fleet">' + t('e_cancel') + '</a></div></div>';
+  }
+  function bindLink() {
+    var list = document.getElementById('lklist');
+    if (!list || !lk) return;
+    list.addEventListener('change', function (e) { var el = e.target, vid = el && el.getAttribute && el.getAttribute('data-v'); if (vid) lk.picks[vid] = el.value; });
+    document.getElementById('lkwho').addEventListener('change', function (e) { if (e.target && e.target.value) lk.who = e.target.value; });
+    document.getElementById('lksave').addEventListener('click', doLink);
+  }
+  function doLink() {
+    var fb = window.TSL_FB, fs = fb.fs, msg = document.getElementById('lkmsg'), dup = AS().dupPicks(lk.picks), n = 0, ts = fs.serverTimestamp();
+    if (dup.length) { msg.textContent = t('lk_err_dup').replace('{names}', dup.map(function (id) { var d = drById(id); return d ? d.name : id; }).join(', ')); return; }
+    if (!lk.who) { msg.textContent = t('as_req_who'); return; }
+    var busy = Object.keys(lk.picks).filter(function (vid) { var d = drById(lk.picks[vid]); return d && d.vehicleId && d.vehicleId !== vid; });
+    if (busy.length) { msg.textContent = t('lk_err_busy').replace('{names}', busy.map(function (vid) { return drById(lk.picks[vid]).name; }).join(', ')); return; }
+    var b = fs.writeBatch(fb.db);
+    Object.keys(lk.picks).forEach(function (vid) {
+      var p = lk.picks[vid], v = vById(vid);
+      if (!p || !v || v.driverId) return;
+      if (p === '__clear') {
+        b.update(fs.doc(fb.db, 'vehicles', v.id), { driverName: '', updatedAt: ts, updatedBy: user.email });
+        b.set(histRef(fb, v.id), { at: ts, by: user.email, plate: v.plate, changes: { driverName: [v.driverName || '', ''] } });
+        n++; return;
+      }
+      var d = drById(p);
+      if (!d) return;
+      var ref = asRef(fb);
+      b.set(ref, { vehicleId: v.id, plate: v.plate, driverId: d.id, driverName: d.name, from: '', fromUnknown: true, to: '', source: 'start', who: lk.who, by: user.email, createdAt: ts });
+      b.update(fs.doc(fb.db, 'vehicles', v.id), { driverId: d.id, driverName: d.name, assignId: ref.id, assignFrom: '', updatedAt: ts, updatedBy: user.email });
+      b.update(fs.doc(fb.db, 'drivers', d.id), { vehicleId: v.id, plate: v.plate, assignId: ref.id, assignFrom: '' });
+      if (d.name !== v.driverName) b.set(histRef(fb, v.id), { at: ts, by: user.email, plate: v.plate, changes: { driverName: [v.driverName || '', d.name] } });
+      n++;
+    });
+    if (!n) { msg.textContent = t('lk_nothing'); return; }
+    saveWho(lk.who);
+    document.getElementById('lksave').disabled = true;
+    b.commit().then(function () { lk = null; flashNext = ''; flash = 'lk_done'; render(); }, function () { document.getElementById('lksave').disabled = false; msg.textContent = t('e_err'); });
   }
 
   /* ---- однократный импорт автопарка ---- */
@@ -603,7 +829,7 @@
     var r = route();
     if ((dEditId || dArchId) && (r === 'drivers/' + dEditId || r === 'drivers/' + dArchId)) return;   // не стираем форму
     if (r === 'drivers' && document.activeElement && document.activeElement.id === 'dq') paintDrivers();   // не мешаем набирать поиск
-    else if (r.indexOf('drivers') === 0) render();
+    else if (r.indexOf('drivers') === 0 || r === 'link-drivers' || (r.indexOf('fleet/') === 0 && !editId && !asg) || (r === 'fleet' && !(document.activeElement && document.activeElement.id === 'fq'))) render();   // напоминание о связке и имена-ссылки зависят от водителей
   }
   function fmtDate(s) {
     if (!DR().isDate(s)) return '';
@@ -622,7 +848,7 @@
   function drArchLabel(d) { return t('dr_ar_banner') + (d.archiveReason ? ': ' + t('dr_ar_' + d.archiveReason) : ''); }
   function drChips(d) {
     return '<div class="chips' + (d.archived ? ' arch' : '') + '">' + (d.archived ? slot(chip('warn', 'alert', drArchLabel(d))) : '') +
-      slot(chip({ active: 'ok', sick: 'warn' }[d.status] || '', 'check', t('dr_st_' + d.status))) + slot(chip('', 'pin', d.citizenship || '—')) + slot(chip('', 'clock', t('dr_sen') + ': ' + senText(d))) + '</div>';
+      slot(chip({ active: 'ok', sick: 'warn' }[d.status] || '', 'check', t('dr_st_' + d.status))) + slot(chip('', 'pin', d.citizenship || '—')) + slot(chip('', 'clock', t('dr_sen') + ': ' + senText(d))) + slot(d.plate ? chip('', 'fleet', d.plate) : '') + '</div>';
   }
   function drRow(d) {
     return '<a class="row drow' + (d.archived ? ' darch' : '') + '" href="#/drivers/' + d.id + '"><div class="r1"><b class="dname">' + esc(d.name) + '</b></div><div class="drv">' + esc(DR().phoneShow(d.phone)) + '</div>' + drChips(d) + '</a>';
@@ -696,8 +922,8 @@
     return '<div class="page vehicle">' + back + dFlashHtml() + drArchBanner(d) + '<h1 class="dname">' + esc(d.name) + '</h1>' + drChips(d) +
       (dEditId === id ? '' : '<p class="ebar"><button type="button" class="btn small" id="debtn">' + t('e_edit') + '</button></p>') +
       (dEditId === id ? dForm() : '<dl class="kvs">' + kv(t('dr_phone'), phoneBlock(d)) + kv(t('dr_cit'), d.citizenship ? esc(d.citizenship + ' · ' + t('c_' + d.citizenship)) : '') +
-        kv(t('dr_status'), esc(t('dr_st_' + d.status))) + kv(t('dr_hire'), esc(fmtDate(d.hireDate))) + kv(t('dr_sen') + (d.archived ? ' (' + t('dr_sen_to') + ')' : ''), esc(senText(d))) +
-        (d.archived ? kv(t('dr_dismiss'), esc(fmtDate(d.dismissalDate))) : '') + kv(t('dr_notes'), esc(d.notes)) + '</dl>' +
+        kv(t('dr_status'), esc(t('dr_st_' + d.status))) + kv(t('as_car'), d.vehicleId ? '<a href="#/fleet/' + esc(d.vehicleId) + '"><b class="plate">' + esc(d.plate || '') + '</b></a>' : '') + kv(t('dr_hire'), esc(fmtDate(d.hireDate))) + kv(t('dr_sen') + (d.archived ? ' (' + t('dr_sen_to') + ')' : ''), esc(senText(d))) +
+        (d.archived ? kv(t('dr_dismiss'), esc(fmtDate(d.dismissalDate))) : '') + kv(t('dr_notes'), esc(d.notes)) + '</dl>' + asgHistBlock('d') +
         '<details class="hist" id="dhist"><summary>' + t('h_title') + '</summary><div id="dhistbox" class="hbox"></div></details>' + drArchBlock(d)) + '</div>';
   }
   function dnext() {
@@ -746,6 +972,7 @@
     patch.updatedAt = fs.serverTimestamp(); patch.updatedBy = user.email;
     b.update(fs.doc(fb.db, 'drivers', d.id), patch);
     b.set(dHistRef(fb, d.id), { at: fs.serverTimestamp(), by: user.email, name: n.name, changes: changes });
+    if (patch.name && vById(d.vehicleId)) b.update(fs.doc(fb.db, 'vehicles', d.vehicleId), { driverName: n.name });
     dEditId = null; dDraft = null; dFlash = 'e_saved';
     b.commit().catch(function () { dFlash = 'e_err'; render(); });
     render();
@@ -795,6 +1022,7 @@
     var eb = document.getElementById('debtn'), hd = document.getElementById('dhist'), cp = document.getElementById('dcopy');
     if (eb) eb.addEventListener('click', function () { dEditId = id; dDraft = {}; DFIELDS.forEach(function (k) { dDraft[k] = dcur(d, k); }); dFlash = ''; render(); });
     if (hd) hd.addEventListener('toggle', function () { if (hd.open) loadDrHistory(id); });
+    bindAsgHist('d', id);
     if (cp) cp.addEventListener('click', function () { copyPhone(d); });
     var ea = document.getElementById('dearch'), er = document.getElementById('derestore'), ap = document.getElementById('darpanel');
     if (ea) ea.addEventListener('click', function () { dArchId = id; dArchDraft = { reason: '', date: DR().iso(new Date()), note: '' }; render(); });
@@ -872,8 +1100,16 @@
     if (!dArchDraft.reason) { msg.textContent = t('ar_req'); return; }
     var date = dArchDraft.date;
     if (!Dl.isDate(date) || date > '2100-12-31' || (Dl.isDate(d.hireDate) && date < d.hireDate)) { msg.textContent = t('dr_ar_req_date'); return; }
-    var note = multi(dArchDraft.note), b = fs.writeBatch(fb.db);
-    b.update(fs.doc(fb.db, 'drivers', d.id), { archived: true, archivedAt: fs.serverTimestamp(), archivedBy: user.email, archiveReason: dArchDraft.reason, dismissalDate: date, archiveNote: note, updatedAt: fs.serverTimestamp(), updatedBy: user.email });
+    if (d.vehicleId && !AS().canClose(d.assignFrom, date)) { msg.textContent = t('as_req_after').replace('{date}', fmtDate(d.assignFrom)); return; }
+    var note = multi(dArchDraft.note), b = fs.writeBatch(fb.db), ov = vById(d.vehicleId);
+    if (d.vehicleId) {   // уволенный водитель снимается с авто датой увольнения
+      if (d.assignId) closeA(b, fb, d.assignId, date, '');
+      if (ov && ov.driverId === d.id) {
+        b.update(fs.doc(fb.db, 'vehicles', ov.id), unlinkVehicle(fs));
+        b.set(histRef(fb, ov.id), { at: fs.serverTimestamp(), by: user.email, plate: ov.plate, changes: { driverName: [ov.driverName || '', ''] } });
+      }
+    }
+    b.update(fs.doc(fb.db, 'drivers', d.id), Object.assign(d.vehicleId ? unlinkDriver(fs) : {}, { archived: true, archivedAt: fs.serverTimestamp(), archivedBy: user.email, archiveReason: dArchDraft.reason, dismissalDate: date, archiveNote: note, updatedAt: fs.serverTimestamp(), updatedBy: user.email }));
     b.set(dHistRef(fb, d.id), { at: fs.serverTimestamp(), by: user.email, name: d.name, changes: { archived: [false, true], archiveReason: ['', dArchDraft.reason], dismissalDate: ['', date], archiveNote: ['', note] } });
     dArchId = null; dArchDraft = null; dFlash = 'dr_ar_done';
     b.commit().catch(function () { dFlash = 'e_err'; render(); });
@@ -962,10 +1198,11 @@
       bindGuest();
       return;
     }
-    renderNav(r === 'import-drivers' ? 'drivers' : r.split('/')[0]);
-    $view.innerHTML = (r === 'import' ? importView() : r === 'import-drivers' ? importDriversView() : r === 'drivers' ? driversView() : r === 'drivers/new' ? drAddView() : r.indexOf('drivers/') === 0 ? driverView(r.slice(8)) : r === 'fleet' ? fleetView() : r === 'fleet/new' ? addView() : r.indexOf('fleet/') === 0 ? vehicleView(r.slice(6)) : r ? section(r) : home()) + (dbState ? '<p class="sync">' + t('db_' + dbState) + '</p>' : '');
+    renderNav(r === 'import-drivers' ? 'drivers' : r === 'link-drivers' ? 'fleet' : r.split('/')[0]);
+    $view.innerHTML = (r === 'import' ? importView() : r === 'link-drivers' ? linkView() : r === 'import-drivers' ? importDriversView() : r === 'drivers' ? driversView() : r === 'drivers/new' ? drAddView() : r.indexOf('drivers/') === 0 ? driverView(r.slice(8)) : r === 'fleet' ? fleetView() : r === 'fleet/new' ? addView() : r.indexOf('fleet/') === 0 ? vehicleView(r.slice(6)) : r ? section(r) : home()) + (dbState ? '<p class="sync">' + t('db_' + dbState) + '</p>' : '');
     if (r === 'import') bindImport();
     if (r === 'import-drivers') bindImportDrivers();
+    if (r === 'link-drivers') bindLink();
     if (r === 'drivers') bindDrivers();
     if (r === 'drivers/new') bindDrAdd();
     else if (r.indexOf('drivers/') === 0) bindDriver(r.slice(8));
@@ -992,6 +1229,8 @@
     if (dEditId && route() !== 'drivers/' + dEditId) { dEditId = null; dDraft = null; }
     if (archId && route() !== 'fleet/' + archId) { archId = null; archDraft = null; }
     if (editId && route() !== 'fleet/' + editId) { editId = null; draft = null; }
+    if (asg && route() !== 'fleet/' + asg.vid) asg = null;
+    if (lk && route() !== 'link-drivers') lk = null;
     render(); window.scrollTo(0, 0); $view.focus({ preventScroll: true });
   });
   var timer = setTimeout(function () { if (user === undefined) { failed = true; render(); } }, 10000);

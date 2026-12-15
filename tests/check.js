@@ -2,7 +2,7 @@
 const fs = require('fs'), vm = require('vm'); let bad = 0;
 const ok = (c, m) => { if (!c) { console.log('FAIL:', m); bad++; } };
 const ctx = { window: {} }; vm.createContext(ctx);
-['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/driverlib.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx));
+['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/driverlib.js', 'js/assignlib.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx));
 const app = fs.readFileSync('js/app.js', 'utf8'), sw = fs.readFileSync('sw.js', 'utf8');
 new vm.Script(app); new vm.Script(sw);
 const D = ctx.window.TSL_I18N, C = ctx.window.TSL, S = ['fleet', 'drivers', 'protocols', 'parts', 'services'];
@@ -118,4 +118,29 @@ ok(['dr_mo', 'dr_yr'].every(k => ['ru', 'pl', 'en'].every(l => typeof D[l][k] ==
   'dr_add', 'dr_add_title', 'dr_added', 'dr_save_new', 'dr_copy', 'dr_copied', 'dr_copy_fail', 'dr_call', 'dr_phone_hint', 'dr_req_name', 'dr_req_phone', 'dr_req_hire', 'dr_req_cit', 'dr_dup', 'dr_dup_arch', 'dr_dup_phone', 'dr_status_hint', 'dr_arch_btn', 'dr_arch_title', 'dr_arch_text', 'dr_arch_hint',
   'dr_reason', 'dr_pick', 'dr_ar_fired', 'dr_ar_resigned', 'dr_ar_other', 'dr_ar_date', 'dr_ar_req_date', 'dr_ar_confirm', 'dr_ar_done', 'dr_ar_banner', 'dr_ar_restore', 'dr_ar_restore_confirm', 'dr_ar_restored', 'dr_archive', 'dr_back_active', 'dr_sen_to', 'dr_load_file', 'dr_imp_title', 'dr_imp_desc', 'dr_imp_confirm', 'dr_imp_done', 'dr_imp_already']
   .forEach(k => ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
+// закрепление авто за водителями
+const AS = ctx.window.TSL_ASSIGN, idx = fs.readFileSync('index.html', 'utf8');
+ok(/assignlib/.test(sw) && /assignlib/.test(idx) && idx.indexOf('assignlib') < idx.indexOf('js/app.js'), 'assignlib не подключён или подключён после app.js');
+ok(/\bwhere\b/.test(fb), 'firebase.js: нет where для истории закреплений');
+const DS = [{ id: 'd1', name: 'Adam Nowak' }, { id: 'd2', name: 'Łukasz Żak' }, { id: 'd3', name: 'Jan Kowalski' }, { id: 'd4', name: 'Jan  Kowalski', archived: true }, { id: 'd5', name: 'Piotr Lis' }, { id: 'd6', name: 'Piotr Lis' }];
+ok(AS.candidates('nowak adam', DS).join() === 'd1' && AS.candidates('Lukasz Zak', DS).join() === 'd2', 'связка: имя в другом порядке и без польских букв');
+ok(AS.candidates('Jan Kowalski', DS).join() === 'd3', 'связка: архивный водитель не предлагается');
+ok(AS.candidates('Tomasz', DS).length === 0 && AS.candidates('', DS).length === 0 && AS.candidates('Adam', DS).length === 0, 'связка: неполное имя не угадывается');
+const VS = [{ id: 'v1', internalNo: 1, plate: 'A1', driverName: 'Adam Nowak' }, { id: 'v2', internalNo: 2, plate: 'A2', driverName: 'Piotr Lis' }, { id: 'v3', internalNo: 3, plate: 'A3', driverName: 'adam nowak' },
+  { id: 'v4', internalNo: 4, plate: 'A4', driverName: 'Jan Kowalski', driverId: 'd3' }, { id: 'v5', internalNo: 5, plate: 'A5', driverName: '' }, { id: 'v6', internalNo: 6, plate: 'A6', driverName: 'Łukasz Żak', archived: true }];
+const LR = AS.autoLink(VS, DS), byV = id => LR.filter(r => r.vehicleId === id)[0];
+ok(LR.map(r => r.vehicleId).join() === 'v1,v2,v3', 'связка: только активные авто с текстом и без связи');
+ok(byV('v1').state === 'dup' && byV('v3').state === 'dup' && !byV('v1').pick, 'связка: один водитель на двух авто - не выбирается сам');
+ok(byV('v2').state === 'need' && byV('v2').cands.length === 2 && !byV('v2').pick, 'связка: двое с одинаковым именем - выбирает человек');
+ok(AS.autoLink([{ id: 'v9', plate: 'B', driverName: 'Jan Kowalski' }], DS.map(d => d.id === 'd3' ? Object.assign({ vehicleId: 'v4' }, d) : d))[0].state === 'dup', 'связка: водитель уже на другом авто - не выбирается сам');
+ok(AS.autoLink([{ id: 'v9', plate: 'B', driverName: 'Łukasz Żak' }], DS)[0].pick === 'd2', 'связка: однозначное совпадение выбрано');
+ok(AS.dupPicks({ v1: 'd1', v2: 'd1', v3: '__clear', v4: '__clear', v5: '' }).join() === 'd1', 'связка: повтор водителя найден, «убрать» и «пропустить» не считаются');
+ok(AS.canClose('', '2020-01-01') && AS.canClose('2026-12-01', '2026-12-01') && !AS.canClose('2026-12-02', '2026-12-01'), 'закрытие периода: не раньше начала');
+const H = AS.sorted([{ id: 'a', from: '2026-01-01', to: '2026-02-01' }, { id: 'b', from: '', fromUnknown: true, to: '2025-12-31' }, { id: 'c', from: '2026-02-01', to: '' }, { id: 'd', from: '2026-03-01', to: '', void: true }]);
+ok(H.map(x => x.id).join() === 'c,d,a,b', 'история: текущий сверху, затем новые, «с начала учёта» внизу');
+ok(AS.days('2026-12-01', '2026-12-15') === 14 && AS.days('2026-03-28', '2026-03-30') === 2, 'дни периода (в том числе через смену времени)');
+const as_keys = Object.keys(D.ru).filter(k => /^(as|lk)_/.test(k));
+ok(as_keys.length >= 40, 'тексты закреплений');
+(app.match(/t\('((?:as|lk)_\w+)'/g) || []).forEach(x => { const k = x.slice(3, -1); ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)); });
+ok(!/'driverName', t\('l_driver'\), einp/.test(app), 'водитель не редактируется текстом в форме авто');
 console.log(bad ? bad + ' проблем(а)' : 'ВСЁ В ПОРЯДКЕ'); process.exit(bad ? 1 : 0);
