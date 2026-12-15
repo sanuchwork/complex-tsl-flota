@@ -9,7 +9,7 @@ const ddata = process.env.SMOKE_DRIVERS ? JSON.parse(fs.readFileSync(process.env
 let bad = 0; const ok = (c, m) => { if (!c) { console.log('FAIL:', m); bad++; } };
 const tick = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); };
 async function run(view, lang) {
-  const els = {}, L = {}, ops = []; let commits = 0, snapCb, dSnapCb;
+  const els = {}, L = {}, ops = []; let commits = 0, snapCb, dSnapCb, asgDocs = [];
   const El = id => els[id] || (els[id] = { id, innerHTML: '', textContent: '', value: '', hidden: false, className: '', title: '', style: {}, h: {},
     setAttribute() {}, getAttribute() { return null; }, hasAttribute() { return false; }, addEventListener(t, f) { this.h[t] = f; }, focus() {}, click() {}, insertAdjacentHTML() {}, closest() { return null; } });
   const ddocs = (ddata ? ddata.drivers : []).map(d => ({ id: d.id, data: () => Object.assign({}, d) }));
@@ -17,13 +17,13 @@ async function run(view, lang) {
   const batch = () => ({ update: (r, d) => ops.push(['update', r.col, r.id, d]), set: (r, d) => ops.push(['set', r.col, r.id, d]), delete: r => ops.push(['delete', r.col, r.id]), commit: () => { commits++; return Promise.resolve(); } });
   const win = { addEventListener: (t, f) => { L[t] = f; }, scrollTo() {}, confirm: () => true,
     TSL_FB: { db: {}, signOut() {}, fs: { collection: (d, ...p) => ({ path: p.join('/') }), doc: (a, col, id) => col === undefined ? { col: a.path, id: 'auto' } : { col, id },
-      getDocs: () => Promise.resolve({ empty: false, docs: [{ data: () => ({ at: null, by: 'x', changes: { driverName: ['Old', 'Brand New'] } }) }] }), query: () => ({}), orderBy: () => ({}), limit: () => ({}), writeBatch: batch, serverTimestamp: () => 'TS', deleteField: () => 'DEL',
+      getDocs: q => Promise.resolve(q && q.path === 'assignments' ? { empty: false, docs: asgDocs } : { empty: false, docs: [{ data: () => ({ at: null, by: 'x', changes: { driverName: ['Old', 'Brand New'] } }) }] }), query: c => c, where: () => ({}), orderBy: () => ({}), limit: () => ({}), writeBatch: batch, serverTimestamp: () => 'TS', deleteField: () => 'DEL',
       getDoc: ref => Promise.resolve(ref && ref.col === 'photos' ? { exists: () => true, data: () => ({ dataUrl: 'data:image/jpeg;base64,FULL' }) } : { exists: () => false }), onSnapshot: (c, cb) => { if (c.path === 'drivers') { dSnapCb = cb; cb({ docs: ddocs }); } else { snapCb = cb; cb({ docs }); } return () => {}; } } } };
   const ctx = { window: win, document: { getElementById: El, documentElement: {}, body: { classList: { toggle() {} } }, title: '', querySelectorAll: () => [], activeElement: null },
     localStorage: { getItem: k => k === 'tsl.view' ? view : k === 'tsl.lang' ? lang : null, setItem() {} }, navigator: { language: 'pl' },
     location: { hash: '', protocol: 'file:' }, FileReader: function () { this.readAsText = f => { this.result = f.text; Promise.resolve().then(() => this.onload()); }; }, setTimeout: () => 0, clearTimeout() {}, console, Promise };
   vm.createContext(ctx);
-  ['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/photolib.js', 'js/driverlib.js', 'js/app.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }));
+  ['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/photolib.js', 'js/driverlib.js', 'js/assignlib.js', 'js/app.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }));
   const tag = view + '/' + lang + ': ';
   L['tsl-auth']({ detail: { user: { email: 'x' } } });
   ok(els.view.innerHTML.includes('class="hero"') && els.view.innerHTML.includes('>' + data.vehicles.length + '<'), tag + 'главная и счётчик');
@@ -61,11 +61,11 @@ async function run(view, lang) {
   type('plate', ' '); els.esave.h.click(); ok(els.emsg.textContent.length > 0 && commits === 0, tag + 'пустой номер отклонён');
   type('plate', data.vehicles[1].plate.toLowerCase()); els.esave.h.click(); ok(commits === 0, tag + 'дубликат номера отклонён');
   type('plate', first.plate); type('inspectionDue', '1999-01-01'); els.esave.h.click(); ok(commits === 0, tag + 'дата вне 2000–2100 отклонена');
-  type('inspectionDue', first.inspectionDue); type('driverName', '  Brand   New  '); type('notes', 'line1\n  line2 ');
+  type('inspectionDue', first.inspectionDue); type('location', '  Brand   New  '); type('notes', 'line1\n  line2 ');
   els.esave.h.click(); await tick();
   const upd = ops.filter(o => o[0] === 'update' && o[1] === 'vehicles' && o[2] === 'v' + first.internalNo)[0];
-  ok(upd && upd[3].driverName === 'Brand New' && upd[3].notes === 'line1\nline2' && !('plate' in upd[3]) && !('makeModel' in upd[3]) && !('inspectionDue' in upd[3]) && upd[3].updatedBy === 'x', tag + 'сохраняются только изменённые поля, текст очищен');
-  ok(ops.some(o => o[0] === 'set' && /history$/.test(o[1]) && o[3].changes.driverName[1] === 'Brand New') && commits === 1, tag + 'история изменений записана одним пакетом');
+  ok(upd && upd[3].location === 'Brand New' && !('driverName' in upd[3]) && upd[3].notes === 'line1\nline2' && !('plate' in upd[3]) && !('makeModel' in upd[3]) && !('inspectionDue' in upd[3]) && upd[3].updatedBy === 'x', tag + 'сохраняются только изменённые поля, текст очищен');
+  ok(ops.some(o => o[0] === 'set' && /history$/.test(o[1]) && o[3].changes.location[1] === 'Brand New') && commits === 1, tag + 'история изменений записана одним пакетом');
   ok(els.view.innerHTML.includes('class="msg ok"') && els.view.innerHTML.includes('id="ebtn"'), tag + 'после сохранения: сообщение и обычный вид');
   els.hist.open = true; els.hist.h.toggle(); await tick();
   ok(els.histbox.innerHTML.includes('Brand New'), tag + 'история показывает изменения');
@@ -239,6 +239,49 @@ async function run(view, lang) {
   const broken = JSON.parse(JSON.stringify(good)); broken.drivers[0].phone = '48600100200'; broken.expected = {};
   els.impf.files = [{ text: JSON.stringify(broken) }]; els.impf.h.change(); await tick();
   ok(els.impr.innerHTML.includes('class="errs"') && commits === 0, tag + 'импорт: телефон без «+» блокирует запись');
+  // закрепление авто за водителями (только на тестовых данных)
+  if (!process.env.SMOKE_DATA && !process.env.SMOKE_DRIVERS) {
+    const D = ctx.window.TSL_I18N[lang], vs = data.vehicles.map(v => Object.assign({ id: 'v' + v.internalNo }, v)), ds = ddata.drivers.map(d => Object.assign({}, d));
+    const push = () => { snapCb({ docs: vs.map(v => ({ id: v.id, data: () => Object.assign({}, v) })) }); dSnapCb({ docs: ds.map(d => ({ id: d.id, data: () => Object.assign({}, d) })) }); };
+    reset(); push(); ctx.location.hash = '#/fleet'; L.hashchange();
+    ok(els.view.innerHTML.includes('href="#/link-drivers"'), tag + 'автопарк: напоминание связать водителей');
+    ctx.location.hash = '#/link-drivers'; L.hashchange();
+    ok(els.view.innerHTML.includes('data-v="v1"') && !els.view.innerHTML.includes('data-v="v34"') && els.view.innerHTML.includes(D.lk_need), tag + 'связка: авто с текстом, без совпадения - «нужно выбрать»');
+    els.lklist.h.change({ target: { getAttribute: () => 'v1', value: 'd3' } }); els.lksave.h.click(); await tick();
+    ok(commits === 0 && els.lkmsg.textContent === D.as_req_who, tag + 'связка: без «кто оформляет» не записывается');
+    els.lkwho.h.change({ target: { value: 'Mykola' } }); els.lksave.h.click(); await tick();
+    const na = ops.filter(o => o[0] === 'set' && o[1] === 'assignments')[0];
+    ok(commits === 1 && na && na[3].fromUnknown === true && na[3].driverId === 'd3' && na[3].vehicleId === 'v1' && na[3].to === '' && na[3].who === 'Mykola', tag + 'связка: запись «с начала учёта»');
+    ok(ops.some(o => o[0] === 'update' && o[1] === 'vehicles' && o[2] === 'v1' && o[3].driverId === 'd3' && o[3].driverName === 'Adam Nowak') && ops.some(o => o[0] === 'update' && o[1] === 'drivers' && o[2] === 'd3' && o[3].vehicleId === 'v1'), tag + 'связка: авто и водитель ссылаются друг на друга');
+    Object.assign(vs[0], { driverId: 'd3', driverName: 'Adam Nowak', assignId: 'a1', assignFrom: '' }); Object.assign(ds[2], { vehicleId: 'v1', plate: vs[0].plate, assignId: 'a1', assignFrom: '' });
+    reset(); push(); ctx.location.hash = '#/fleet'; L.hashchange();
+    ok(!els.view.innerHTML.includes('href="#/link-drivers"') && els.fl.innerHTML.includes('data-go="d3"'), tag + 'после связки: напоминания нет, имя ведёт в карточку водителя');
+    ctx.location.hash = '#/fleet/v1'; L.hashchange();
+    ok(els.view.innerHTML.includes('href="#/drivers/d3"') && els.view.innerHTML.includes('id="asset"') && els.view.innerHTML.includes('id="asclr"') && els.view.innerHTML.includes('id="ahist"'), tag + 'карточка авто: водитель-ссылка, смена, снятие, история');
+    els.ebtn.h.click(); ok(!els.view.innerHTML.includes('id="e_driverName"'), tag + 'водитель меняется только через смену, не в форме'); els.ecancel.h.click();
+    els.asset.h.click(); ok(els.view.innerHTML.includes('id="aspanel"') && els.view.innerHTML.includes('value="d1"') && !els.view.innerHTML.includes('value="d3"'), tag + 'панель смены: список без текущего водителя');
+    const ch = (a, v) => els.aspanel.h.change({ target: { getAttribute: () => a, value: v } });
+    els.asok.h.click(); ok(commits === 0 && els.asmsg.textContent === D.as_req_driver, tag + 'смена: без водителя нельзя');
+    ch('driverId', 'd1'); ch('date', '2026-12-01'); els.asok.h.click(); ok(commits === 0 && els.asmsg.textContent === D.as_req_who, tag + 'смена: без «кто оформляет» нельзя');
+    ok(els.asprev.innerHTML.includes('Adam Nowak') && els.asprev.innerHTML.includes('Dzmitry Karpovich'), tag + 'смена: видно, что закроется и что откроется');
+    ch('who', 'Patryk'); els.asok.h.click(); await tick();
+    const nb = ops.filter(o => o[0] === 'set' && o[1] === 'assignments')[0];
+    ok(commits === 1 && ops.some(o => o[0] === 'update' && o[1] === 'assignments' && o[2] === 'a1' && o[3].to === '2026-12-01' && o[3].closedWho === 'Patryk'), tag + 'смена: старый период закрыт датой');
+    ok(nb && nb[3].driverId === 'd1' && nb[3].from === '2026-12-01' && nb[3].fromUnknown === false && ops.some(o => o[0] === 'update' && o[1] === 'drivers' && o[2] === 'd3' && o[3].vehicleId === 'DEL') && ops.some(o => o[0] === 'update' && o[1] === 'vehicles' && o[2] === 'v1' && o[3].driverId === 'd1') && ops.some(o => o[0] === 'update' && o[1] === 'drivers' && o[2] === 'd1' && o[3].vehicleId === 'v1'), tag + 'смена: новый период открыт, ссылки обновлены');
+    ok(!ops.some(o => o[0] === 'delete'), tag + 'смена: ничего не удалено');
+    Object.assign(vs[0], { assignFrom: '2026-12-10' }); reset(); push(); els.asset.h.click(); ch('driverId', 'd1'); ch('date', '2026-12-01'); ch('who', 'Mykola'); els.asok.h.click();
+    ok(commits === 0 && els.asmsg.textContent.length > 0, tag + 'смена: дата раньше начала периода отклонена'); els.asno.h.click();
+    Object.assign(vs[0], { assignFrom: '' }); reset(); push();
+    ctx.location.hash = '#/drivers/d3'; L.hashchange();
+    ok(els.view.innerHTML.includes('href="#/fleet/v1"') && els.view.innerHTML.includes('id="ahist"'), tag + 'карточка водителя: авто-ссылка и история авто');
+    asgDocs = [{ id: 'a1', data: () => ({ vehicleId: 'v1', plate: vs[0].plate, driverId: 'd3', driverName: 'Adam Nowak', from: '', fromUnknown: true, to: '' }) },
+      { id: 'a0', data: () => ({ vehicleId: 'v34', plate: 'PK1361K', driverId: 'd3', driverName: 'Adam Nowak', from: '2026-01-05', fromUnknown: false, to: '2026-03-20', who: 'Mykola' }) }];
+    els.ahist.open = true; els.ahist.h.toggle(); await tick();
+    const hb = els.ahistbox.innerHTML;
+    ok(hb.includes(D.as_start) && hb.includes(D.as_current) && hb.indexOf('a1') < hb.indexOf('a0') && hb.includes('data-void="a0"'), tag + 'история авто: текущий сверху, «с начала учёта», можно пометить ошибочным');
+    els.ahistbox.h.click({ target: { getAttribute: k => k === 'data-void' ? 'a1' : null } }); await tick();
+    ok(ops.some(o => o[0] === 'update' && o[1] === 'assignments' && o[2] === 'a1' && o[3].void === true) && ops.some(o => o[0] === 'update' && o[1] === 'vehicles' && o[2] === 'v1' && o[3].driverId === 'DEL') && !ops.some(o => o[0] === 'delete'), tag + 'ошибочная запись: помечена, не удалена, связь снята');
+  }
 }
 (async () => {
   for (const v of ['list', 'cards']) for (const l of ['ru', 'pl', 'en']) await run(v, l);

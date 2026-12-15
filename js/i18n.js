@@ -113,7 +113,20 @@ window.TSL_I18N = {
     s_drivers: 'Водители', d_drivers: 'Список, телефоны, стаж',
     s_protocols: 'Протоколы', d_protocols: 'Чек-лист приёмки и сдачи авто',
     s_parts: 'Запчасти', d_parts: 'Проверенные запчасти и контакты агентов',
-    s_services: 'Автосервисы', d_services: 'Сервисы в Польше и за границей'
+    s_services: 'Автосервисы', d_services: 'Сервисы в Польше и за границей',
+    as_change: 'Сменить водителя', as_assign: 'Назначить водителя', as_clear: 'Снять водителя', as_title_clear: 'Снять водителя с авто',
+    as_driver: 'Водитель', as_pick: '— выбери водителя —', as_date: 'Дата', as_who: 'Кто оформляет', as_confirm: 'Подтвердить',
+    as_close: '{name} на {plate}: период закроется {date}', as_move: '{name} сейчас на {plate}: этот период закроется {date}, {plate} останется без водителя.',
+    as_open: 'Откроется: {name} на {plate} с {date}',
+    as_req_driver: 'Выбери водителя.', as_req_date: 'Укажи правильную дату.', as_req_after: 'Дата не может быть раньше начала текущего периода ({date}).', as_req_who: 'Отметь, кто оформляет.',
+    as_done: 'Водитель изменён.', as_cleared: 'Водитель снят с авто.', as_unlinked: 'не связан с разделом «Водители»',
+    as_hist_v: 'История водителей', as_hist_d: 'История авто', as_car: 'Авто', as_now: 'сейчас', as_start: 'с начала учёта', as_current: 'Сейчас',
+    as_void: 'Ошибочная запись', as_void_confirm: 'Пометить запись как ошибочную? Она останется видна зачёркнутой и не будет учитываться.', as_voided: 'ошибочная', as_empty: 'Записей пока нет.',
+    lk_banner: 'Авто с водителем, не связанным с разделом «Водители»: {n}.', lk_go: 'Связать', lk_title: 'Связать водителей с авто',
+    lk_desc: 'Приложение нашло совпадения по именам. Проверь каждую строку, неясные случаи выбери сам. Текущие закрепления получат пометку «с начала учёта».',
+    lk_text: 'В карточке', lk_ok: 'совпадение', lk_need: 'нужно выбрать', lk_dupl: 'проверь: имя совпадает у нескольких', lk_skip: '— пока оставить как есть —', lk_clear: '— убрать водителя из авто —',
+    lk_busy: 'уже на {plate}', lk_save: 'Связать выбранные', lk_err_dup: 'Один водитель выбран для нескольких авто: {names}.', lk_err_busy: 'Эти водители уже закреплены за другим авто: {names}.',
+    lk_done: 'Готово: водители связаны с авто.', lk_none: 'Все водители уже связаны с авто.', lk_nothing: 'Ничего не выбрано.'
   },
   pl: {
     app: 'aplikacja robocza', home: 'Start', lang: 'Język', back: 'Wróć na start',
@@ -228,7 +241,20 @@ window.TSL_I18N = {
     s_drivers: 'Kierowcy', d_drivers: 'Lista, telefony, staż',
     s_protocols: 'Protokoły', d_protocols: 'Lista kontrolna odbioru i zdania auta',
     s_parts: 'Części', d_parts: 'Sprawdzone części i kontakty handlowców',
-    s_services: 'Serwisy', d_services: 'Serwisy w Polsce i za granicą'
+    s_services: 'Serwisy', d_services: 'Serwisy w Polsce i za granicą',
+    as_change: 'Zmień kierowcę', as_assign: 'Przypisz kierowcę', as_clear: 'Odepnij kierowcę', as_title_clear: 'Odepnij kierowcę od auta',
+    as_driver: 'Kierowca', as_pick: '— wybierz kierowcę —', as_date: 'Data', as_who: 'Kto wydaje', as_confirm: 'Potwierdź',
+    as_close: '{name} na {plate}: okres zamknie się {date}', as_move: '{name} jest teraz na {plate}: ten okres zamknie się {date}, {plate} zostanie bez kierowcy.',
+    as_open: 'Otworzy się: {name} na {plate} od {date}',
+    as_req_driver: 'Wybierz kierowcę.', as_req_date: 'Podaj poprawną datę.', as_req_after: 'Data nie może być wcześniejsza niż początek obecnego okresu ({date}).', as_req_who: 'Zaznacz, kto wydaje.',
+    as_done: 'Kierowca zmieniony.', as_cleared: 'Kierowca odpięty od auta.', as_unlinked: 'niepowiązany z sekcją „Kierowcy”',
+    as_hist_v: 'Historia kierowców', as_hist_d: 'Historia aut', as_car: 'Auto', as_now: 'teraz', as_start: 'od początku ewidencji', as_current: 'Teraz',
+    as_void: 'Błędny wpis', as_void_confirm: 'Oznaczyć wpis jako błędny? Pozostanie widoczny jako przekreślony i nie będzie liczony.', as_voided: 'błędny', as_empty: 'Brak wpisów.',
+    lk_banner: 'Auta z kierowcą niepowiązanym z sekcją „Kierowcy”: {n}.', lk_go: 'Powiąż', lk_title: 'Powiąż kierowców z autami',
+    lk_desc: 'Aplikacja znalazła zgodności po imionach. Sprawdź każdy wiersz, niejasne przypadki wybierz sam. Obecne przypisania dostaną oznaczenie „od początku ewidencji”.',
+    lk_text: 'W karcie', lk_ok: 'zgodność', lk_need: 'trzeba wybrać', lk_dupl: 'sprawdź: imię pasuje do kilku', lk_skip: '— na razie zostaw bez zmian —', lk_clear: '— usuń kierowcę z auta —',
+    lk_busy: 'już na {plate}', lk_save: 'Powiąż wybrane', lk_err_dup: 'Jeden kierowca wybrany dla kilku aut: {names}.', lk_err_busy: 'Ci kierowcy są już przypisani do innego auta: {names}.',
+    lk_done: 'Gotowe: kierowcy powiązani z autami.', lk_none: 'Wszyscy kierowcy są już powiązani z autami.', lk_nothing: 'Nic nie wybrano.'
   },
   en: {
     app: 'internal app', home: 'Home', lang: 'Language', back: 'Back to home',
@@ -343,6 +369,19 @@ window.TSL_I18N = {
     s_drivers: 'Drivers', d_drivers: 'List, phones, seniority',
     s_protocols: 'Protocols', d_protocols: 'Car handover and return checklist',
     s_parts: 'Parts', d_parts: 'Trusted parts and sales contacts',
-    s_services: 'Auto services', d_services: 'Workshops in Poland and abroad'
+    s_services: 'Auto services', d_services: 'Workshops in Poland and abroad',
+    as_change: 'Change driver', as_assign: 'Assign driver', as_clear: 'Unassign driver', as_title_clear: 'Unassign driver from vehicle',
+    as_driver: 'Driver', as_pick: '— choose a driver —', as_date: 'Date', as_who: 'Handled by', as_confirm: 'Confirm',
+    as_close: '{name} on {plate}: period ends {date}', as_move: '{name} is now on {plate}: that period ends {date}, {plate} will have no driver.',
+    as_open: 'Opens: {name} on {plate} from {date}',
+    as_req_driver: 'Choose a driver.', as_req_date: 'Enter a valid date.', as_req_after: 'The date cannot be earlier than the start of the current period ({date}).', as_req_who: 'Mark who is handling it.',
+    as_done: 'Driver changed.', as_cleared: 'Driver unassigned.', as_unlinked: 'not linked to the Drivers section',
+    as_hist_v: 'Driver history', as_hist_d: 'Vehicle history', as_car: 'Vehicle', as_now: 'now', as_start: 'since records began', as_current: 'Current',
+    as_void: 'Wrong entry', as_void_confirm: 'Mark this entry as wrong? It stays visible, struck through, and is not counted.', as_voided: 'wrong entry', as_empty: 'No entries yet.',
+    lk_banner: 'Vehicles with a driver not linked to the Drivers section: {n}.', lk_go: 'Link', lk_title: 'Link drivers to vehicles',
+    lk_desc: 'The app matched drivers by name. Check every row and choose unclear cases yourself. Current assignments are marked "since records began".',
+    lk_text: 'In the card', lk_ok: 'match', lk_need: 'choose', lk_dupl: 'check: name matches several', lk_skip: '— leave as is for now —', lk_clear: '— remove driver from vehicle —',
+    lk_busy: 'already on {plate}', lk_save: 'Link selected', lk_err_dup: 'One driver chosen for several vehicles: {names}.', lk_err_busy: 'These drivers are already assigned to another vehicle: {names}.',
+    lk_done: 'Done: drivers linked to vehicles.', lk_none: 'All drivers are already linked to vehicles.', lk_nothing: 'Nothing selected.'
   }
 };
