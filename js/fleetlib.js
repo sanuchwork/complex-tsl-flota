@@ -6,7 +6,7 @@
     var f = st.f || {}, q = (st.q || '').trim();
     if (q) {
       var hay = norm([v.plate, v.driverName, v.forwarder, v.makeModel].join(' ')), pl = alnum(v.plate);
-      var ok = norm(q).split(/\s+/).every(function (tok) { var a = alnum(tok); return hay.indexOf(tok) > -1 || (a && pl.indexOf(a) > -1); });
+      var ok = norm(q).split(/\s+/).every(function (tok) { var a = alnum(tok); var dg = tok.replace(/\D/g, ''); return hay.indexOf(tok) > -1 || (a && pl.indexOf(a) > -1) || (dg.length > 2 && String(v.servicePhone || '').replace(/\D/g, '').indexOf(dg) > -1); });
       if (!ok) return false;
     }
     if (f.loc && v.location !== f.loc) return false;

@@ -1,6 +1,6 @@
 // Сначала сеть, при отсутствии интернета - кэш. Смена версии V сбрасывает старый кэш.
-var V = 'tsl-v12';
-var A = ['index.html', 'css/style.css', 'js/config.js', 'js/i18n.js', 'js/app.js', 'js/firebase.js', 'js/importlib.js', 'js/fleetlib.js', 'js/photolib.js', 'js/driverlib.js', 'js/assignlib.js', 'manifest.webmanifest',
+var V = 'tsl-v13';
+var A = ['index.html', 'css/style.css', 'js/config.js', 'js/i18n.js', 'js/app.js', 'js/firebase.js', 'js/importlib.js', 'js/fleetlib.js', 'js/photolib.js', 'js/driverlib.js', 'manifest.webmanifest',
   'icons/emblem.png', 'icons/emblem-white.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(V).then(function (c) { return c.addAll(A); }).then(function () { return self.skipWaiting(); }));
