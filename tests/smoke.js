@@ -16,7 +16,7 @@ const SVC = [
     contacts: [{ name: 'Paul', role: '', phones: ['+33699081523'], email: '' }] }];
 const tick = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); };
 async function run(view, lang) {
-  const els = {}, L = {}, ops = []; let commits = 0, snapCb, dSnapCb, sSnapCb, asgDocs = [], pSnapCbs = [], protoDocs = [];
+  const els = {}, L = {}, ops = []; let commits = 0, boardCb, snapCb, dSnapCb, sSnapCb, asgDocs = [], pSnapCbs = [], protoDocs = [];
   const sdocs = SVC.map(x => ({ id: x.id, data: () => JSON.parse(JSON.stringify(x)) }));
   const El = id => els[id] || (els[id] = { id, innerHTML: '', textContent: '', value: '', hidden: false, className: '', title: '', style: {}, h: {},
     setAttribute() {}, getAttribute() { return null; }, hasAttribute() { return false; }, addEventListener(t, f) { this.h[t] = f; }, focus() {}, click() {}, insertAdjacentHTML() {}, closest() { return null; } });
@@ -26,8 +26,8 @@ async function run(view, lang) {
   const win = { addEventListener: (t, f) => { L[t] = f; }, scrollTo() {}, confirm: () => true,
     TSL_FB: { db: {}, signOut() {}, fs: { collection: (d, ...p) => ({ path: p.join('/') }), doc: (a, col, id) => col === undefined ? { col: a.path, id: 'auto' } : { col, id },
       getDocs: q => Promise.resolve(q && q.path === 'assignments' ? { empty: false, docs: asgDocs } : q && q.path === 'protocols' ? { empty: !protoDocs.length, docs: protoDocs } : { empty: false, docs: [{ data: () => ({ at: null, by: 'x', changes: { driverName: ['Old', 'Brand New'] } }) }] }), query: c => c, where: () => ({}), orderBy: () => ({}), limit: () => ({}), writeBatch: batch, serverTimestamp: () => 'TS', deleteField: () => 'DEL',
-      getDoc: ref => Promise.resolve(ref && ref.col === 'photos' ? { exists: () => true, data: () => ({ dataUrl: 'data:image/jpeg;base64,FULL' }) } : { exists: () => false }), onSnapshot: (c, cb) => { if (c.path === 'protocols') { pSnapCbs.push(cb); cb({ docs: [] }); return () => {}; } if (c.path === 'services') { sSnapCb = cb; cb({ docs: sdocs }); } else if (c.path === 'drivers') { dSnapCb = cb; cb({ docs: ddocs }); } else { snapCb = cb; cb({ docs }); } return () => {}; } } } };
-  const ctx = { window: win, document: { getElementById: El, documentElement: {}, body: { classList: { toggle() {} } }, title: '', querySelectorAll: () => [], activeElement: null },
+      getDoc: ref => Promise.resolve(ref && ref.col === 'photos' ? { exists: () => true, data: () => ({ dataUrl: 'data:image/jpeg;base64,FULL' }) } : { exists: () => false }), onSnapshot: (c, cb) => { if (c.path === 'board') { boardCb = cb; cb({ docs: [{ id: 'b1', data: () => ({ list: 'tasks', text: 'Zadanie <b>', done: true, ts: 1 }) }, { id: 'b2', data: () => ({ list: 'notes', text: 'Notatka', ts: 2 }) }] }); return () => {}; } if (c.path === 'protocols') { pSnapCbs.push(cb); cb({ docs: [] }); return () => {}; } if (c.path === 'services') { sSnapCb = cb; cb({ docs: sdocs }); } else if (c.path === 'drivers') { dSnapCb = cb; cb({ docs: ddocs }); } else { snapCb = cb; cb({ docs }); } return () => {}; } } } };
+  const ctx = { window: win, document: { getElementById: El, documentElement: { getAttribute: () => 'light', setAttribute() {} }, querySelector: () => null, body: { classList: { toggle() {} } }, title: '', querySelectorAll: () => [], activeElement: null },
     localStorage: { getItem: k => k === 'tsl.view' ? view : k === 'tsl.lang' ? lang : null, setItem() {} }, navigator: { language: 'pl' },
     location: { hash: '', protocol: 'file:' }, FileReader: function () { this.readAsText = f => { this.result = f.text; Promise.resolve().then(() => this.onload()); }; }, setTimeout: () => 0, clearTimeout() {}, console, Promise };
   vm.createContext(ctx);
@@ -35,6 +35,13 @@ async function run(view, lang) {
   const tag = view + '/' + lang + ': ';
   L['tsl-auth']({ detail: { user: { email: 'x' } } });
   ok(els.view.innerHTML.includes('class="hero"') && els.view.innerHTML.includes('>' + data.vehicles.length + '<'), tag + 'главная и счётчик');
+  { const h = els.view.innerHTML;
+    ok(h.includes('class="board"') && h.includes('id="bl_tasks"') && h.includes('id="bl_notes"'), tag + 'листки на главной');
+    ok(h.includes('Zadanie &lt;b&gt;') && !h.includes('Zadanie <b>'), tag + 'текст задачи экранируется');
+    ok(h.includes('data-bchk="b1"') && h.includes('aria-pressed="true"') && !h.includes('data-bchk="b2"'), tag + 'галочка только у задач');
+    ok(h.includes('data-bdel="b1"') && h.includes('data-bdel="b2"'), tag + 'удаление у задач и заметок');
+    ok(!els.fbar.hidden && /<b>\d+<\/b>/.test(els.fbar.innerHTML), tag + 'строка состояния автопарка');
+    ok(els.theme.innerHTML.includes('<svg'), tag + 'кнопка темы'); }
   { const nv = els.nav.innerHTML, ix = ['NIP 5911707706', 'flota@complextsl.pl', 'Patryk +48 532 476 404', 'Mykola +48 888 320 559'].map(x => nv.indexOf(x));
     ok(ix.every(i => i > -1) && ix[0] < ix[1] && ix[1] < ix[2] && ix[2] < ix[3], tag + '«Наши данные» в боковой панели, короткие строки сверху'); }
   ctx.location.hash = '#/fleet'; L.hashchange();

@@ -13,6 +13,10 @@
     alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5"/><path d="M12 18h.01"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     check: '<path d="M5 12l5 5 9-10"/>',
+    moon: '<path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
     minus: '<path d="M5 12h14"/>',
     pin: '<path d="M12 21s7-6.2 7-11.5A7 7 0 005 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
     wrench: '<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>',
@@ -22,7 +26,7 @@
     phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'
   };
-  var $nav = document.getElementById('nav'), $view = document.getElementById('view'), $lang = document.getElementById('lang'), $out = document.getElementById('out');
+  var $nav = document.getElementById('nav'), $view = document.getElementById('view'), $lang = document.getElementById('lang'), $out = document.getElementById('out'), $theme = document.getElementById('theme'), $fbar = document.getElementById('fbar');
   var lang = getLang();
   var user;            // undefined = ещё проверяем вход, null = не вошли, объект = вошли
   var dbState = '', failed = false, draftEmail = '';
@@ -85,7 +89,108 @@
     return '<section class="hero"><div class="id"><img src="icons/emblem-white.png" alt=""><div><h1>' + C.name + '</h1><p>' + C.slogan + '</p></div></div>' +
       '<div class="stats"><div><div class="num">' + n + '</div><small>' + plural(n, t('cars')) + ' ' + t('inFleet') + '</small></div>' +
       '<div><div class="num">' + y + '</div><small>' + plural(y, t('years')) + ' ' + t('inBusiness') + '</small><small>' + since + '</small></div></div></section>' +
-      '<div class="grid">' + SECTIONS.map(tile).join('') + '</div>';
+      '<div class="grid">' + SECTIONS.map(tile).join('') + '</div>' + boardHtml();
+  }
+
+  /* ---- листки на главной: «Список задач» (с зелёной галочкой) и «Заметки» ---- */
+  var board = [], boardState = '', unsubB = null, bDraft = { tasks: '', notes: '' }, bErr = '';
+  function startBoard() {
+    var fb = window.TSL_FB;
+    if (unsubB || !fb || !fb.fs) return;
+    unsubB = fb.fs.onSnapshot(fb.fs.collection(fb.db, 'board'), function (snap) {
+      board = snap.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+      boardState = 'ok'; paintBoard();
+    }, function () { boardState = 'error'; paintBoard(); });
+  }
+  function stopBoard() { if (unsubB) unsubB(); unsubB = null; board = []; boardState = ''; bDraft = { tasks: '', notes: '' }; bErr = ''; }
+  function boardItems(list) {
+    return board.filter(function (x) { return x.list === list; }).sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
+  }
+  function boardList(list) {
+    var items = boardItems(list);
+    if (!items.length) return '<li class="bempty">' + (boardState === 'error' ? t('e_err') : boardState ? t(list === 'tasks' ? 'b_empty_t' : 'b_empty_n') : t('loading')) + '</li>';
+    return items.map(function (x) {
+      var chk = list === 'tasks' ? '<button type="button" class="bchk" data-bchk="' + esc(x.id) + '" aria-pressed="' + !!x.done + '" aria-label="' + esc(t(x.done ? 'b_undone' : 'b_done')) + '" title="' + esc(t(x.done ? 'b_undone' : 'b_done')) + '">' + (x.done ? svg('check') : '') + '</button>' : '<span class="bdot" aria-hidden="true"></span>';
+      return '<li class="bi' + (x.done ? ' done' : '') + '">' + chk + '<span class="btx">' + esc(x.text || '') + '</span>' +
+        '<button type="button" class="bdel" data-bdel="' + esc(x.id) + '" aria-label="' + esc(t('b_del')) + '" title="' + esc(t('b_del')) + '">' + svg('close') + '</button></li>';
+    }).join('');
+  }
+  function sheet(list) {
+    var title = t(list === 'tasks' ? 'b_tasks' : 'b_notes');
+    return '<section class="sheet s-' + list + '" aria-label="' + esc(title) + '"><span class="clip" aria-hidden="true"></span><h2>' + title + '</h2>' +
+      '<ul class="blist" id="bl_' + list + '">' + boardList(list) + '</ul>' +
+      '<form class="badd" data-list="' + list + '" novalidate><input type="text" id="bin_' + list + '" maxlength="300" autocomplete="off" aria-label="' + esc(t(list === 'tasks' ? 'b_add_task' : 'b_add_note')) + '" placeholder="' + esc(t(list === 'tasks' ? 'b_add_task' : 'b_add_note')) + '" value="' + esc(bDraft[list]) + '">' +
+      '<button type="submit" class="badd-btn" aria-label="' + esc(t('b_add')) + '" title="' + esc(t('b_add')) + '">' + svg('plus') + '</button></form></section>';
+  }
+  function boardHtml() {
+    return '<div class="board">' + sheet('tasks') + sheet('notes') + '</div><p class="msg" id="bmsg" role="alert">' + (bErr ? t(bErr) : '') + '</p>';
+  }
+  function paintBoard() {
+    if (!user || route() !== '') return;
+    ['tasks', 'notes'].forEach(function (l) { var el = document.getElementById('bl_' + l); if (el) el.innerHTML = boardList(l); });
+  }
+  function boardFail() { bErr = 'b_err'; var m = document.getElementById('bmsg'); if (m) m.textContent = t('b_err'); }
+  function boardWrite(fn) {
+    var fb = window.TSL_FB, fs = fb.fs, b = fs.writeBatch(fb.db);
+    bErr = ''; var m = document.getElementById('bmsg'); if (m) m.textContent = '';
+    fn(b, fb, fs);
+    b.commit().catch(boardFail);
+  }
+  function bindHome() {
+    document.querySelectorAll('.badd').forEach(function (f) {
+      var list = f.getAttribute('data-list'), inp = document.getElementById('bin_' + list);
+      inp.addEventListener('input', function () { bDraft[list] = inp.value; });
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var text = inp.value.replace(/\s+/g, ' ').trim();
+        if (!text || !window.TSL_FB) return;
+        boardWrite(function (b, fb, fs) { b.set(fs.doc(fs.collection(fb.db, 'board')), { list: list, text: text, done: false, ts: Date.now(), by: user.email || '' }); });
+        inp.value = ''; bDraft[list] = ''; inp.focus();
+      });
+    });
+    var bd = document.querySelector('.board');
+    if (bd) bd.addEventListener('click', function (e) {
+      var c = e.target.closest('[data-bchk]'), d = e.target.closest('[data-bdel]');
+      if (c) {
+        var id = c.getAttribute('data-bchk'), x = board.filter(function (y) { return y.id === id; })[0];
+        if (x) boardWrite(function (b, fb, fs) { b.update(fs.doc(fb.db, 'board', id), { done: !x.done }); });
+      } else if (d) {
+        var did = d.getAttribute('data-bdel');
+        boardWrite(function (b, fb, fs) { b.delete(fs.doc(fb.db, 'board', did)); });
+      }
+    });
+  }
+
+  /* ---- строка состояния автопарка (только ПК, внизу экрана) ---- */
+  function fleetBar() {
+    var act = fleet.filter(function (v) { return !v.archived; }), r = 0, w = 0, n = 0;
+    act.forEach(function (v) {
+      if (String(v.location || '').trim().toLowerCase() === 'w trasie') r++;
+      else if (v.driverId || String(v.driverName || '').trim()) w++;
+      else n++;
+    });
+    return { route: r, idle: w, none: n };
+  }
+  function paintBar() {
+    if (!$fbar) return;
+    if (!user || fleetState !== 'ok') { $fbar.hidden = true; $fbar.innerHTML = ''; return; }
+    var c = fleetBar();
+    $fbar.hidden = false;
+    $fbar.setAttribute('aria-label', t('fb_label'));
+    $fbar.innerHTML = '<span class="fbt">' + t('fb_label') + '</span>' +
+      '<a href="#/fleet" class="fbi f-route"><b>' + c.route + '</b>' + t('fb_route') + '</a>' +
+      '<a href="#/fleet" class="fbi f-idle"><b>' + c.idle + '</b>' + t('fb_idle') + '</a>' +
+      '<a href="#/fleet" class="fbi f-none"><b>' + c.none + '</b>' + t('fb_none') + '</a>';
+  }
+
+  /* ---- тёмная / светлая тема: ручной выбор запоминает устройство ---- */
+  function theme() { return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'; }
+  function renderTheme() {
+    if (!$theme) return;
+    var d = theme() === 'dark';
+    $theme.innerHTML = svg(d ? 'sun' : 'moon');
+    $theme.setAttribute('aria-label', t(d ? 'theme_light' : 'theme_dark'));
+    $theme.title = t(d ? 'theme_light' : 'theme_dark');
   }
   function section(id) {
     return '<div class="page"><h1><span class="ico">' + svg(id) + '</span>' + t('s_' + id) + '</h1><p class="lead">' + t('d_' + id) + '</p>' +
@@ -153,7 +258,11 @@
   function refreshFleet() {
     if (!user) return;
     var r = route();
+    paintBar();
     if ((editId || archId) && (r === 'fleet/' + editId || r === 'fleet/' + archId)) return;   // не стираем форму
+    if (r === '' && document.activeElement && document.activeElement.closest && document.activeElement.closest('.badd')) {   // на главной пишут в листок - обновляем только число
+      var hn = document.querySelector('.hero .num'); if (hn) hn.textContent = fleet.filter(function (v) { return !v.archived; }).length; return;
+    }
     if (asg && r === 'fleet/' + asg.vid) return;   // не стираем панель смены водителя
     if (r === 'fleet' && document.activeElement && document.activeElement.id === 'fq') paintFleet();   // не мешаем набирать поиск
     else if (r === '' || r.indexOf('fleet') === 0 || r === 'link-drivers') render();
@@ -2054,6 +2163,8 @@
     document.documentElement.lang = lang;
     document.title = C.name + ' — ' + t('app');
     renderLang();
+    renderTheme();
+    paintBar();
     document.body.classList.toggle('guest', !user);
     $out.hidden = !user;
     $out.setAttribute('aria-label', t('logout'));
@@ -2067,6 +2178,7 @@
     }
     renderNav(r === 'import-drivers' ? 'drivers' : r === 'import-services' ? 'services' : r === 'link-drivers' ? 'fleet' : r.split('/')[0]);
     $view.innerHTML = (r === 'import' ? importView() : r === 'link-drivers' ? linkView() : r === 'import-drivers' ? importDriversView() : r === 'drivers' ? driversView() : r === 'drivers/new' ? drAddView() : r.indexOf('drivers/') === 0 ? driverView(r.slice(8)) : r === 'fleet' ? fleetView() : r === 'fleet/new' ? addView() : r.indexOf('fleet/') === 0 ? vehicleView(r.slice(6)) : r === 'import-services' ? importServicesView() : r === 'services' ? servicesView() : r === 'services/new' ? svAddView() : r.indexOf('services/') === 0 ? serviceView(r.slice(9)) : r === 'protocols' ? protocolsView() : r === 'protocols/archive' ? archiveView() : r.indexOf('protocols/') === 0 ? protoView(r.slice(10)) : r ? section(r) : home()) + (dbState ? '<p class="sync">' + t('db_' + dbState) + '</p>' : '');
+    if (r === '') bindHome();
     if (r === 'import') bindImport();
     if (r === 'import-drivers') bindImportDrivers();
     if (r === 'link-drivers') bindLink();
@@ -2087,13 +2199,24 @@
   $view.addEventListener('click', svCopy);
   $out.innerHTML = svg('logout');
   $out.addEventListener('click', function () { if (window.TSL_FB) window.TSL_FB.signOut(); });
+  if ($theme) $theme.addEventListener('click', function () {
+    var m = theme() === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', m);
+    try { localStorage.setItem('tsl.theme', m); } catch (e) {}
+    renderTheme();
+  });
+  // Пока тему не выбирали вручную, она следует настройке системы
+  if (window.matchMedia) { var mq = window.matchMedia('(prefers-color-scheme: dark)'), onSys = function () {
+    var s; try { s = localStorage.getItem('tsl.theme'); } catch (e) {}
+    if (s !== 'dark' && s !== 'light') { document.documentElement.setAttribute('data-theme', mq.matches ? 'dark' : 'light'); renderTheme(); }
+  }; if (mq.addEventListener) mq.addEventListener('change', onSys); else if (mq.addListener) mq.addListener(onSys); }
   $lang.addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (b) setLang(b.getAttribute('data-lang'));
   });
   window.addEventListener('tsl-auth', function (e) {
     clearTimeout(timer); failed = false; user = e.detail.user;
-    if (user) { startFleet(); startDrivers(); startServices(); startProtocols(); } else { stopFleet(); stopDrivers(); stopServices(); stopProtocols(); dbState = ''; }
+    if (user) { startFleet(); startDrivers(); startServices(); startProtocols(); startBoard(); } else { stopFleet(); stopDrivers(); stopServices(); stopProtocols(); stopBoard(); dbState = ''; }
     render();
   });
   window.addEventListener('tsl-db', function (e) { dbState = e.detail.state; if (user) render(); });

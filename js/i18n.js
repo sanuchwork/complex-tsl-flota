@@ -1,6 +1,10 @@
 // Все тексты интерфейса. Новый язык = новый блок с теми же ключами (проверяет tests/check.js).
 window.TSL_I18N = {
   ru: {
+    b_tasks: 'Список задач', b_notes: 'Заметки', b_add_task: 'Новая задача…', b_add_note: 'Новая заметка…', b_add: 'Добавить', b_del: 'Удалить',
+    b_done: 'Отметить выполненной', b_undone: 'Снять отметку', b_empty_t: 'Задач пока нет', b_empty_n: 'Заметок пока нет', b_err: 'Не удалось сохранить. Проверь интернет.',
+    fb_label: 'Автопарк сейчас', fb_route: 'в трассе', fb_idle: 'с водителем, не в трассе', fb_none: 'без водителя',
+    theme_dark: 'Тёмная тема', theme_light: 'Светлая тема',
     app: 'рабочее приложение', home: 'Главная', lang: 'Язык', back: 'На главную',
     inFleet: 'в автопарке', inBusiness: 'на рынке', sinceYear: 'с {y} года',
     soon: 'Этот раздел появится на следующем этапе разработки.',
@@ -223,6 +227,10 @@ window.TSL_I18N = {
     bk_title: 'Копия протоколов', bk_desc: 'Один файл со всеми протоколами. Сохраняй его себе раз в месяц.', bk_go: 'Скачать копию', bk_busy: 'Собираю протоколы…', bk_done: 'Файл скачан, протоколов: {n}.'
   },
   pl: {
+    b_tasks: 'Lista zadań', b_notes: 'Notatki', b_add_task: 'Nowe zadanie…', b_add_note: 'Nowa notatka…', b_add: 'Dodaj', b_del: 'Usuń',
+    b_done: 'Oznacz jako wykonane', b_undone: 'Cofnij oznaczenie', b_empty_t: 'Brak zadań', b_empty_n: 'Brak notatek', b_err: 'Nie udało się zapisać. Sprawdź internet.',
+    fb_label: 'Flota teraz', fb_route: 'w trasie', fb_idle: 'z kierowcą, nie w trasie', fb_none: 'bez kierowcy',
+    theme_dark: 'Ciemny motyw', theme_light: 'Jasny motyw',
     app: 'aplikacja robocza', home: 'Start', lang: 'Język', back: 'Wróć na start',
     inFleet: 'we flocie', inBusiness: 'na rynku', sinceYear: 'od {y} roku',
     soon: 'Ten dział pojawi się na kolejnym etapie prac.',
@@ -445,6 +453,10 @@ window.TSL_I18N = {
     bk_title: 'Kopia protokołów', bk_desc: 'Jeden plik ze wszystkimi protokołami. Zapisuj go raz w miesiącu.', bk_go: 'Pobierz kopię', bk_busy: 'Zbieram protokoły…', bk_done: 'Plik pobrany, protokołów: {n}.'
   },
   en: {
+    b_tasks: 'Task list', b_notes: 'Notes', b_add_task: 'New task…', b_add_note: 'New note…', b_add: 'Add', b_del: 'Delete',
+    b_done: 'Mark as done', b_undone: 'Unmark', b_empty_t: 'No tasks yet', b_empty_n: 'No notes yet', b_err: 'Could not save. Check your connection.',
+    fb_label: 'Fleet now', fb_route: 'on the road', fb_idle: 'with driver, not on the road', fb_none: 'no driver',
+    theme_dark: 'Dark theme', theme_light: 'Light theme',
     app: 'internal app', home: 'Home', lang: 'Language', back: 'Back to home',
     inFleet: 'in the fleet', inBusiness: 'in business', sinceYear: 'since {y}',
     soon: 'This section will arrive in the next development stage.',

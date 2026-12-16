@@ -12,16 +12,23 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<script>
+// Тема ставится до показа страницы, чтобы не мигало. Ручной выбор помнит устройство, без него - как в системе.
+(function () { var m; try { m = localStorage.getItem('tsl.theme'); } catch (e) {}
+  if (m !== 'dark' && m !== 'light') m = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', m); })();
+</script>
 </head>
 <body>
 <header class="top">
   <a class="brand" href="#/"><img src="icons/emblem.png" alt=""><span>complex tsl</span></a>
-  <div class="tools"><div class="lang" id="lang" role="group"></div><button id="out" class="out" type="button" hidden></button></div>
+  <div class="tools"><button id="theme" class="out" type="button"></button><div class="lang" id="lang" role="group"></div><button id="out" class="out" type="button" hidden></button></div>
 </header>
 <div class="shell">
   <nav class="nav" id="nav"></nav>
   <main id="view" tabindex="-1"></main>
 </div>
+<div class="fbar" id="fbar" hidden></div>
 <script src="js/config.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/importlib.js"></script>
