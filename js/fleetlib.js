@@ -2,6 +2,12 @@
 (function (g) {
   function norm(s) { return String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
   function alnum(s) { return norm(s).replace(/[^a-z0-9]/g, ''); }
+  // Где машина сейчас (одна функция и для нижней строки, и для фильтра, поэтому числа всегда совпадают):
+  // 'route' - местоположение «W trasie»; 'idle' - не в трассе, но водитель закреплён; 'none' - не в трассе и без водителя.
+  function now(v) {
+    if (norm(v.location).trim() === 'w trasie') return 'route';
+    return v.driverId || String(v.driverName || '').trim() ? 'idle' : 'none';
+  }
   function matches(v, st, today) {
     var f = st.f || {}, q = (st.q || '').trim();
     if (q) {
@@ -17,6 +23,7 @@
     if (f.fwd && v.forwarder !== f.fwd) return false;
     if (f.urgent && !v.urgentNote) return false;
     if (f.nodriver && v.driverName) return false;
+    if (f.now && now(v) !== f.now) return false;
     return true;
   }
   function sorted(list, key) {
@@ -25,5 +32,5 @@
       return a.internalNo - b.internalNo;
     });
   }
-  g.TSL_FLEET = { norm: norm, alnum: alnum, matches: matches, sorted: sorted };
+  g.TSL_FLEET = { norm: norm, alnum: alnum, matches: matches, sorted: sorted, now: now };
 })(typeof window !== 'undefined' ? window : globalThis);

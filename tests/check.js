@@ -52,6 +52,12 @@ ok(m(B, 'pk1361') && m(B, 'PK 1361') && m(A, 'kais') && !m(B, 'kais') && m(A, 'm
 ok(m(A, '', { status: 'none' }) && !m(B, '', { status: 'none' }) && m(B, '', { status: 'repair' }), 'фильтр: рабочий статус');
 ok(m(B, '', { adblue: 'missing' }) && !m(A, '', { adblue: 'missing' }) && m(B, '', { insp: 'overdue' }) && m(A, '', { insp: 'green' }), 'фильтр: AdBlue и техосмотр');
 ok(m(B, '', { urgent: true }) && !m(A, '', { urgent: true }) && m(B, '', { nodriver: true }) && !m(A, '', { nodriver: true }) && m(B, '', { loc: 'Stezyca' }) && m(A, '', { body: 'twinkab', fwd: 'Kais' }), 'фильтры: замечание, без водителя, где, кузов, экспедитор');
+{ // «Сейчас»: каждая машина ровно в одной группе, фильтр даёт столько же, сколько нижняя строка
+  const L = [A, B, { location: ' w TRASIE ', driverName: '' }, { location: 'Baza', driverId: 'd1', driverName: 'X' }, { location: 'ASO', driverName: 'Bez karty' }, { location: '', driverName: '  ' }, { location: 'Wtrasie', driverName: '' }];
+  ok(L.map(F.now).join() === 'route,none,route,idle,idle,none,none', 'сейчас: группы авто');
+  const cnt = { route: 0, idle: 0, none: 0 }; L.forEach(v => cnt[F.now(v)]++);
+  ok(['route', 'idle', 'none'].every(k => L.filter(v => m(v, '', { now: k })).length === cnt[k]) && cnt.route + cnt.idle + cnt.none === L.length, 'сейчас: фильтр совпадает с числами строки');
+  ['f_now', 'fb_route', 'fb_idle', 'fb_none'].forEach(k => ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ' + k))); }
 ok(F.sorted([A, B], 'insp')[0] === B && F.sorted([B, A], 'no')[0] === A, 'сортировка');
 ok(I.level('2027-01-12', T0) === 'red' && I.level('2027-01-13', T0) === 'yellow' && I.level('2027-02-13', T0) === 'green' && I.level('2026-12-11', T0) === 'overdue', 'level: границы');
 ['f_search', 'f_view', 'f_list', 'f_cards', 'f_filters', 'f_reset', 'f_sort', 'f_sort_no', 'f_sort_insp', 'f_all', 'f_loc', 'f_status', 'f_insp', 'f_body', 'f_fwd', 'f_urgent', 'f_nodriver', 'f_count', 'f_empty', 'f_nodata', 'f_error',

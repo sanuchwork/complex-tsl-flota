@@ -163,13 +163,9 @@
 
   /* ---- строка состояния автопарка (только ПК, внизу экрана) ---- */
   function fleetBar() {
-    var act = fleet.filter(function (v) { return !v.archived; }), r = 0, w = 0, n = 0;
-    act.forEach(function (v) {
-      if (String(v.location || '').trim().toLowerCase() === 'w trasie') r++;
-      else if (v.driverId || String(v.driverName || '').trim()) w++;
-      else n++;
-    });
-    return { route: r, idle: w, none: n };
+    var c = { route: 0, idle: 0, none: 0 };
+    fleet.forEach(function (v) { if (!v.archived) c[window.TSL_FLEET.now(v)]++; });
+    return c;
   }
   function paintBar() {
     if (!$fbar) return;
@@ -178,9 +174,12 @@
     $fbar.hidden = false;
     $fbar.setAttribute('aria-label', t('fb_label'));
     $fbar.innerHTML = '<span class="fbt">' + t('fb_label') + '</span>' +
-      '<a href="#/fleet" class="fbi f-route"><b>' + c.route + '</b>' + t('fb_route') + '</a>' +
-      '<a href="#/fleet" class="fbi f-idle"><b>' + c.idle + '</b>' + t('fb_idle') + '</a>' +
-      '<a href="#/fleet" class="fbi f-none"><b>' + c.none + '</b>' + t('fb_none') + '</a>';
+      ['route', 'idle', 'none'].map(function (k) { return '<a href="#/fleet" class="fbi f-' + k + '" data-now="' + k + '"><b>' + c[k] + '</b>' + t('fb_' + k) + '</a>'; }).join('');
+  }
+  // Клик по числу: список автопарка (активные авто) только с этим фильтром, остальные фильтры и поиск сбрасываются
+  function openNow(k) {
+    fl.f = { now: k }; fl.q = ''; fl.arch = false; fl.open = true;
+    if (route() === 'fleet') render(); else location.hash = '#/fleet';
   }
 
   /* ---- тёмная / светлая тема: ручной выбор запоминает устройство ---- */
@@ -319,6 +318,7 @@
       sel('adblue', 'AdBlue', [['ok', t('a_ok')], ['missing', t('a_missing')]]) +
       sel('insp', t('f_insp'), [['green', t('i_green')], ['yellow', t('i_yellow')], ['red', t('i_red')], ['overdue', t('i_overdue')]]) +
       sel('body', t('f_body'), body) + sel('fwd', t('f_fwd'), uniq('forwarder')) +
+      sel('now', t('f_now'), [['route', t('fb_route')], ['idle', t('fb_idle')], ['none', t('fb_none')]]) +
       '<label class="fsel"><span>' + t('f_sort') + '</span><select id="fsort">' + opt('no', t('f_sort_no'), fl.sort) + opt('insp', t('f_sort_insp'), fl.sort) + '</select></label>' +
       chk('urgent', t('f_urgent')) + chk('nodriver', t('f_nodriver')) + '<button type="button" class="link" id="freset">' + t('f_reset') + '</button></div>';
     return head + linkBanner() + bar + panel + '<p class="count" id="fcount"></p><div id="fl"></div></div>';
@@ -2199,6 +2199,10 @@
   $view.addEventListener('click', svCopy);
   $out.innerHTML = svg('logout');
   $out.addEventListener('click', function () { if (window.TSL_FB) window.TSL_FB.signOut(); });
+  if ($fbar) $fbar.addEventListener('click', function (e) {
+    var a = e.target.closest('[data-now]');
+    if (a) { e.preventDefault(); openNow(a.getAttribute('data-now')); }
+  });
   if ($theme) $theme.addEventListener('click', function () {
     var m = theme() === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', m);

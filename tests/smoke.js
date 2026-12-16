@@ -41,7 +41,8 @@ async function run(view, lang) {
     ok(h.includes('data-bchk="b1"') && h.includes('aria-pressed="true"') && !h.includes('data-bchk="b2"'), tag + 'галочка только у задач');
     ok(h.includes('data-bdel="b1"') && h.includes('data-bdel="b2"'), tag + 'удаление у задач и заметок');
     ok(!els.fbar.hidden && /<b>\d+<\/b>/.test(els.fbar.innerHTML), tag + 'строка состояния автопарка');
-    ok(els.theme.innerHTML.includes('<svg'), tag + 'кнопка темы'); }
+    ok(els.theme.innerHTML.includes('<svg'), tag + 'кнопка темы');
+    ok(['route', 'idle', 'none'].every(k => els.fbar.innerHTML.includes('data-now="' + k + '"')), tag + 'числа строки кликабельны'); }
   { const nv = els.nav.innerHTML, ix = ['NIP 5911707706', 'flota@complextsl.pl', 'Patryk +48 532 476 404', 'Mykola +48 888 320 559'].map(x => nv.indexOf(x));
     ok(ix.every(i => i > -1) && ix[0] < ix[1] && ix[1] < ix[2] && ix[2] < ix[3], tag + '«Наши данные» в боковой панели, короткие строки сверху'); }
   ctx.location.hash = '#/fleet'; L.hashchange();
