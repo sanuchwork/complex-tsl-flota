@@ -2,7 +2,7 @@
 const fs = require('fs'), vm = require('vm'); let bad = 0;
 const ok = (c, m) => { if (!c) { console.log('FAIL:', m); bad++; } };
 const ctx = { window: {} }; vm.createContext(ctx);
-['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/driverlib.js', 'js/assignlib.js', 'js/servicelib.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx));
+['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/driverlib.js', 'js/assignlib.js', 'js/servicelib.js', 'js/protolib.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx));
 const app = fs.readFileSync('js/app.js', 'utf8'), sw = fs.readFileSync('sw.js', 'utf8');
 new vm.Script(app); new vm.Script(sw);
 const D = ctx.window.TSL_I18N, C = ctx.window.TSL, S = ['fleet', 'drivers', 'protocols', 'parts', 'services'];
@@ -176,4 +176,34 @@ ok(fs.readdirSync('.').every(f => !/services-import/i.test(f)), 'файл с в�
 ['sv_stars_hint', 'sv_stars_hint_clear', 'sv_copied', 'sv_tab_empty', 'sv_save_new', 'sv_req_name', 'sv_dup', 'sv_req_country', 'sv_req_coords', 'sv_req_phone', 'sv_req_email', 'sv_imp_already', 'sv_ar_done', 'sv_ar_restored', 'sv_arch_confirm', 'sv_ar_restore_confirm']
   .forEach(k => ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
 ok(/'tsl-v(\d+)'/.test(sw) && +sw.match(/'tsl-v(\d+)'/)[1] >= 15, 'sw: версия кэша поднята');
+// протоколы
+const PR = ctx.window.TSL_PROTO;
+ok(/protolib/.test(sw) && /protolib/.test(idx) && idx.indexOf('protolib') < idx.indexOf('js/app.js'), 'protolib не подключён или подключён после app.js');
+ok(PR.items('wydanie').map(x => x.k).join() === 'w_folder,w_give,w_state,w_equip,w_stock,w_seris', 'чек-лист выдачи в порядке Коли');
+ok(PR.items('odbior').map(x => x.k).join() === 'o_folder,o_card,o_photos,o_repair,o_take,o_tacho,o_seris,o_status', 'чек-лист приёмки в порядке Коли');
+ok(!PR.items('wydanie').concat(PR.items('odbior')).some(x => /fuel|paliw/.test(x.k)), 'топлива в чек-листе нет (правило полных баков)');
+[].concat(PR.items('wydanie'), PR.items('odbior')).forEach(it => ['ru', 'pl', 'en'].forEach(l => { ok(D[l][it.k], l + ': нет пункта ' + it.k); if (it.text) ok(D[l][it.text], l + ': нет ' + it.text); }));
+const psm = PR.summary({ type: 'odbior', items: { o_folder: { s: 'done' }, o_card: { s: 'na' }, o_take: { s: 'problem', note: 'rysa' }, o_tacho: { s: 'zzz' } } });
+ok(psm.done === 1 && psm.na === 1 && psm.problem === 1 && psm.open === 5 && psm.total === 8, 'итог чек-листа, неизвестное состояние = не отмечено');
+ok(PR.unchecked({ type: 'wydanie', items: { w_folder: { s: 'done' } } }).length === 5 && PR.problems({ type: 'odbior', items: { o_take: { s: 'problem', note: ' rysa ' } } })[0].note === 'rysa', 'не отмеченные и проблемы');
+ok(PR.km('123 456') === 123456 && PR.km('98.000') === 98000 && PR.km('') === null && PR.km('12a') === null && PR.km('-5') === null, 'разбор пробега');
+ok(PR.kmWarn(99000, 100000) === 'less' && PR.kmWarn(116000, 100000) === 'jump' && PR.kmWarn(110000, 100000) === '' && PR.kmWarn(5, null) === '', 'предупреждения пробега');
+const veh = { driverId: 'd3', trip: { driverId: 'd1' } };
+ok(PR.defaultDriver('odbior', veh) === 'd1' && PR.defaultDriver('wydanie', veh) === 'd3' && PR.defaultDriver('odbior', { driverId: 'd3' }) === 'd3' && PR.defaultDriver('wydanie', null) === '', 'водитель по умолчанию');
+ok(PR.isAt('2026-12-16T08:05') && !PR.isAt('2026-12-16') && !PR.isAt('2026-13-40T08:05') && PR.atOf(new Date(2026, 0, 5, 7, 3)) === '2026-01-05T07:03', 'дата и время протокола');
+const ptr = PR.trip({ at: '2026-12-01T08:00', mileage: 101500 }, '2026-12-19T17:30', 107900);
+ok(ptr.days === 18 && ptr.km === 6400 && PR.trip({ at: '2026-12-01T08:00' }, '2026-12-19T17:30', 5).km === null && PR.trip({ at: '2026-12-20T08:00' }, '2026-12-19T17:30', 5) === null && PR.trip(null, '2026-12-19T17:30', 5) === null, 'рейс между выдачей и приёмкой');
+ok(PR.trip({ at: '2026-12-01T08:00', mileage: 9000 }, '2026-12-02T08:00', 8000).km === null, 'рейс: пробег меньше - км не считаются');
+const L2 = [{ id: 'a', type: 'wydanie', at: '2026-12-02T08:00', plate: 'GD1C206', driverName: 'Łukasz Żak', status: 'done', problems: 0 }, { id: 'b', type: 'odbior', at: '2026-12-05T08:00', plate: 'PK1361K', driverName: 'Adam Nowak', status: 'done', problems: 2 },
+  { id: 'c', type: 'odbior', at: '2026-12-09T08:00', plate: 'GD1C206', driverName: 'Adam Nowak', status: 'draft', problems: 0 }];
+ok(PR.filter(L2, {}).map(x => x.id).join() === 'c,b,a', 'архив: новые сверху');
+ok(PR.filter(L2, { q: 'lukasz' }).map(x => x.id).join() === 'a' && PR.filter(L2, { q: 'gd1c' }).length === 2 && PR.filter(L2, { q: 'gd1 c206' }).length === 2, 'архив: поиск по водителю и номеру');
+ok(PR.filter(L2, { type: 'odbior', prob: true }).map(x => x.id).join() === 'b', 'архив: тип и проблемы');
+ok(PR.latest(L2, 6).map(x => x.id).join() === 'b,a' && PR.drafts(L2).map(x => x.id).join() === 'c', 'последние без черновиков, черновики отдельно');
+const AL = [{ driverId: 'd1', from: '', fromUnknown: true, to: '2026-12-09' }, { driverId: 'd2', from: '2026-12-10', to: '' }, { driverId: 'd9', from: '2026-12-01', to: '', void: true }];
+ok(PR.whoOn(AL, '2026-12-09').map(x => x.driverId).join() === 'd1' && PR.whoOn(AL, '2026-12-10').map(x => x.driverId).join() === 'd2' && PR.whoOn([], '2026-12-10').length === 0, 'кто был на авто в дату (ошибочные не учитываются)');
+ok(PR.months('2026-12', '2027-02').join() === '2027-02,2027-01,2026-12' && PR.months('2026-12', '2026-12').join() === '2026-12', 'месяцы архива');
+ok(/\bwhere\b/.test(fb) && /orderBy/.test(fb), 'firebase.js: where и orderBy для протоколов');
+(app.match(/t\('((?:p|bk|w|o)_\w+)'/g) || []).map(x => x.slice(3, -1)).filter(k => !/_$/.test(k)).forEach(k => { ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)); });
+['ru', 'pl', 'en'].forEach(l => ok(D[l].p_problems_n && D[l].p_problems_n.other, l + ': нет склонения p_problems_n'));
 console.log(bad ? bad + ' проблем(а)' : 'ВСЁ В ПОРЯДКЕ'); process.exit(bad ? 1 : 0);

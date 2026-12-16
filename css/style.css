@@ -288,3 +288,53 @@ h1.dname{font-size:26px;margin:8px 0 10px}
 @media(min-width:700px){.crow{grid-template-columns:repeat(2,1fr)}.crow .chead{grid-column:1/-1}}
 @media(min-width:760px){.svcs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:1000px){.svgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.svgrid .kv{grid-template-columns:120px 1fr;gap:12px}.svmap iframe{height:360px}}
+
+/* протоколы */
+#pform .esec{margin-bottom:12px}
+.ptype{display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border-radius:999px;font:700 12px Inter,system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.ptype.wyd{background:#E5F1E8;color:#1E6B3A}
+.ptype.odb{background:#E6EEF8;color:#1D4F8C}
+.prow .r1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pat{font-size:14px;color:var(--mut)}
+.pmid{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+@media(min-width:900px){.row.prow{grid-template-columns:260px 1fr auto}}
+.ptypes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ptbtn{min-height:56px;border-radius:12px;border:2px solid var(--line);background:var(--paper);font:700 16px Inter,system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;color:var(--ink)}
+.ptbtn.wyd[aria-pressed="true"]{border-color:#1E6B3A;background:#E5F1E8;color:#1E6B3A}
+.ptbtn.odb[aria-pressed="true"]{border-color:#1D4F8C;background:#E6EEF8;color:#1D4F8C}
+.pcar{margin:0;font-size:14px}
+.pits{display:grid;gap:8px}
+.pit{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.pit.s-done{border-color:#A9D3B6;background:#F4FAF6}
+.pit.s-na{background:#F6F5F4}
+.pit.s-problem{border-color:#E6B3AE;background:#FDF5F4}
+.pitl{font-weight:600}
+.psts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.pst{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:1px solid #C9C3C2;border-radius:10px;background:var(--paper);font:600 14px Inter,system-ui,sans-serif;color:var(--ink);cursor:pointer;padding:0 6px}
+.pst svg{width:18px;height:18px;flex:none}
+.pst.done[aria-pressed="true"]{background:#1E6B3A;border-color:#1E6B3A;color:#fff}
+.pst.na[aria-pressed="true"]{background:#5B6168;border-color:#5B6168;color:#fff}
+.pst.problem[aria-pressed="true"]{background:#B3261E;border-color:#B3261E;color:#fff}
+.pst:disabled{cursor:default;opacity:.85}
+.pnote{min-height:44px;padding:0 12px;border:1px solid #C9C3C2;border-radius:10px;font:400 16px Inter,system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+@media(min-width:900px){.pit{grid-template-columns:1fr 390px;align-items:center}.pit .pnote{grid-column:1/-1}}
+.pbtns{flex-wrap:wrap;margin-top:4px}
+.plist{list-style:none;margin:0;padding:0;background:var(--paper);border:1px solid var(--line);border-radius:14px}
+.pli{display:flex;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.pli:last-child{border-bottom:0}
+.pli svg{width:20px;height:20px;flex:none;margin-top:2px}
+.pli.s-done svg{color:#1E6B3A}.pli.s-na svg{color:var(--mut)}.pli.s-problem svg{color:#B3261E}.pli.s-open svg{color:#B7AFAD}
+.pln{margin-top:2px;color:#B3261E;font-size:14px}
+.parch{display:grid;gap:10px;margin:8px 0}
+@media(min-width:900px){.parch{grid-template-columns:220px 1fr 180px auto;align-items:end}}
+.pwho{margin-top:24px}
+.bkp{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:20px;padding:16px;background:var(--paper);border:1px solid var(--line);border-radius:14px}
+.bkp>div{flex:1 1 240px}
+.bkp p{margin:4px 0 0;font-size:14px}
+.bkp .msg{flex-basis:100%}
+.parch select,.parch input{min-height:48px;border:1px solid #C9C3C2;border-radius:12px;font:400 16px Inter,system-ui,sans-serif;padding:0 12px;background:var(--paper);color:var(--ink)}
+.row.prow .chips{display:flex;flex-wrap:wrap;gap:6px;grid-template-columns:none}
+.row.prow .chips .chip{width:auto}
+@media(min-width:900px){.row.prow .chips{justify-content:flex-end}}
+.pst span{line-height:1.15;text-align:center}
+@media(min-width:900px){.row.prow .chips{grid-column:3}}

@@ -16,7 +16,7 @@ const SVC = [
     contacts: [{ name: 'Paul', role: '', phones: ['+33699081523'], email: '' }] }];
 const tick = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); };
 async function run(view, lang) {
-  const els = {}, L = {}, ops = []; let commits = 0, snapCb, dSnapCb, sSnapCb, asgDocs = [];
+  const els = {}, L = {}, ops = []; let commits = 0, snapCb, dSnapCb, sSnapCb, asgDocs = [], pSnapCbs = [], protoDocs = [];
   const sdocs = SVC.map(x => ({ id: x.id, data: () => JSON.parse(JSON.stringify(x)) }));
   const El = id => els[id] || (els[id] = { id, innerHTML: '', textContent: '', value: '', hidden: false, className: '', title: '', style: {}, h: {},
     setAttribute() {}, getAttribute() { return null; }, hasAttribute() { return false; }, addEventListener(t, f) { this.h[t] = f; }, focus() {}, click() {}, insertAdjacentHTML() {}, closest() { return null; } });
@@ -25,13 +25,13 @@ async function run(view, lang) {
   const batch = () => ({ update: (r, d) => ops.push(['update', r.col, r.id, d]), set: (r, d) => ops.push(['set', r.col, r.id, d]), delete: r => ops.push(['delete', r.col, r.id]), commit: () => { commits++; return Promise.resolve(); } });
   const win = { addEventListener: (t, f) => { L[t] = f; }, scrollTo() {}, confirm: () => true,
     TSL_FB: { db: {}, signOut() {}, fs: { collection: (d, ...p) => ({ path: p.join('/') }), doc: (a, col, id) => col === undefined ? { col: a.path, id: 'auto' } : { col, id },
-      getDocs: q => Promise.resolve(q && q.path === 'assignments' ? { empty: false, docs: asgDocs } : { empty: false, docs: [{ data: () => ({ at: null, by: 'x', changes: { driverName: ['Old', 'Brand New'] } }) }] }), query: c => c, where: () => ({}), orderBy: () => ({}), limit: () => ({}), writeBatch: batch, serverTimestamp: () => 'TS', deleteField: () => 'DEL',
-      getDoc: ref => Promise.resolve(ref && ref.col === 'photos' ? { exists: () => true, data: () => ({ dataUrl: 'data:image/jpeg;base64,FULL' }) } : { exists: () => false }), onSnapshot: (c, cb) => { if (c.path === 'services') { sSnapCb = cb; cb({ docs: sdocs }); } else if (c.path === 'drivers') { dSnapCb = cb; cb({ docs: ddocs }); } else { snapCb = cb; cb({ docs }); } return () => {}; } } } };
+      getDocs: q => Promise.resolve(q && q.path === 'assignments' ? { empty: false, docs: asgDocs } : q && q.path === 'protocols' ? { empty: !protoDocs.length, docs: protoDocs } : { empty: false, docs: [{ data: () => ({ at: null, by: 'x', changes: { driverName: ['Old', 'Brand New'] } }) }] }), query: c => c, where: () => ({}), orderBy: () => ({}), limit: () => ({}), writeBatch: batch, serverTimestamp: () => 'TS', deleteField: () => 'DEL',
+      getDoc: ref => Promise.resolve(ref && ref.col === 'photos' ? { exists: () => true, data: () => ({ dataUrl: 'data:image/jpeg;base64,FULL' }) } : { exists: () => false }), onSnapshot: (c, cb) => { if (c.path === 'protocols') { pSnapCbs.push(cb); cb({ docs: [] }); return () => {}; } if (c.path === 'services') { sSnapCb = cb; cb({ docs: sdocs }); } else if (c.path === 'drivers') { dSnapCb = cb; cb({ docs: ddocs }); } else { snapCb = cb; cb({ docs }); } return () => {}; } } } };
   const ctx = { window: win, document: { getElementById: El, documentElement: {}, body: { classList: { toggle() {} } }, title: '', querySelectorAll: () => [], activeElement: null },
     localStorage: { getItem: k => k === 'tsl.view' ? view : k === 'tsl.lang' ? lang : null, setItem() {} }, navigator: { language: 'pl' },
     location: { hash: '', protocol: 'file:' }, FileReader: function () { this.readAsText = f => { this.result = f.text; Promise.resolve().then(() => this.onload()); }; }, setTimeout: () => 0, clearTimeout() {}, console, Promise };
   vm.createContext(ctx);
-  ['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/photolib.js', 'js/driverlib.js', 'js/assignlib.js', 'js/servicelib.js', 'js/app.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }));
+  ['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/photolib.js', 'js/driverlib.js', 'js/assignlib.js', 'js/servicelib.js', 'js/protolib.js', 'js/app.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }));
   const tag = view + '/' + lang + ': ';
   L['tsl-auth']({ detail: { user: { email: 'x' } } });
   ok(els.view.innerHTML.includes('class="hero"') && els.view.innerHTML.includes('>' + data.vehicles.length + '<'), tag + 'главная и счётчик');
@@ -357,6 +357,85 @@ async function run(view, lang) {
     // остальные разделы не сломаны
     ctx.location.hash = '#/fleet'; L.hashchange(); ok(els.fl.innerHTML.length > 0 && els.view.innerHTML.includes('id="fq"'), tag + 'после сервисов автопарк работает');
     ctx.location.hash = '#/drivers'; L.hashchange(); ok(els.dlist.innerHTML.includes('href="#/drivers/'), tag + 'после сервисов водители работают');
+  }
+  // протоколы (только на тестовых данных)
+  if (!process.env.SMOKE_DATA && !process.env.SMOKE_DRIVERS) {
+    const D = ctx.window.TSL_I18N[lang], vs = data.vehicles.map(v => Object.assign({ id: 'v' + v.internalNo }, v)), ds = ddata.drivers.map(d => Object.assign({}, d));
+    Object.assign(vs[0], { driverId: 'd3', driverName: 'Adam Nowak', assignId: 'a1', assignFrom: '2026-01-01', mileage: 100000 }); Object.assign(ds[2], { vehicleId: 'v1', plate: vs[0].plate, assignId: 'a1', assignFrom: '2026-01-01' });
+    const push = () => { snapCb({ docs: vs.map(v => ({ id: v.id, data: () => JSON.parse(JSON.stringify(v)) })) }); dSnapCb({ docs: ds.map(d => ({ id: d.id, data: () => Object.assign({}, d) })) }); };
+    const pIn = (f, v) => els.pform.h.input({ target: { getAttribute: k => k === 'data-f' ? f : null, value: v } });
+    const pCh = (f, v) => els.pform.h.change({ target: { getAttribute: k => k === 'data-f' ? f : null, value: v } });
+    const pClick = (a, v, s2) => els.pform.h.click({ target: { getAttribute: k => k === a ? v : k === 'data-s' ? s2 : null } });
+    reset(); push(); ctx.location.hash = '#/protocols'; L.hashchange();
+    ok(els.view.innerHTML.includes('href="#/protocols/new"') && els.view.innerHTML.includes('href="#/protocols/archive"') && els.view.innerHTML.includes(D.p_none), tag + 'протоколы: пустой раздел, «Новый» и «Архив»');
+    ctx.location.hash = '#/protocols/new'; L.hashchange();
+    ok(els.view.innerHTML.includes('data-type="wydanie"') && els.view.innerHTML.includes(D.p_pick_type) && !els.view.innerHTML.includes('data-it='), tag + 'новый протокол: сначала выбор типа, чек-листа ещё нет');
+    els.pdone.h.click(); ok(commits === 0 && els.pmsg.textContent === D.p_req_type, tag + 'без типа не сохраняется');
+    pClick('data-type', 'wydanie'); ok(els.view.innerHTML.includes('data-it="w_folder"') && els.view.innerHTML.includes('data-it="w_seris"') && !els.view.innerHTML.includes('data-it="o_tacho"'), tag + 'Wydanie: свой чек-лист');
+    pIn('plate', ' gd1c 206 '); ok(els.view.innerHTML.includes('<option value="d3" selected'), tag + 'номер найден, водитель подставлен из закрепления');
+    pIn('mileage', '99 000'); ok(els.pkmw.textContent === D.p_km_less.replace('{km}', new Intl.NumberFormat(lang).format(100000) + ' km'), tag + 'пробег меньше прошлого - предупреждение');
+    pIn('mileage', '130000'); ok(els.pkmw.textContent.length > 0, tag + 'большой скачок пробега - предупреждение');
+    pIn('mileage', '101 500'); ok(els.pkmw.textContent === '', tag + 'нормальный пробег без предупреждения');
+    els.pdone.h.click(); ok(commits === 0 && els.pmsg.textContent === D.as_req_who, tag + 'без «кто оформляет» не завершается');
+    pCh('who', 'Patryk'); pClick('data-it', 'w_folder', 'done'); pClick('data-it', 'w_equip', 'problem');
+    ok(els.view.innerHTML.includes('data-note="w_equip"'), tag + 'проблема открывает поле описания');
+    els.pform.h.input({ target: { getAttribute: k => k === 'data-note' ? 'w_equip' : null, value: 'нет огнетушителя' } });
+    pCh('driverId', 'd1'); ok(els.view.innerHTML.includes('id="p_assign"'), tag + 'другой водитель - можно сделать закреплённым');
+    els.pform.h.change({ target: { id: 'p_upd', checked: true, getAttribute: () => null } }); ok(els.view.innerHTML.includes('id="p_ws"'), tag + 'обновление карточки только по отметке');
+    els.pform.h.change({ target: { getAttribute: k => k === 'data-u' ? 'workStatus' : null, value: 'ready', type: 'select-one' } });
+    reset(); els.pdone.h.click(); await tick();
+    const pw = ops.filter(o => o[0] === 'set' && o[1] === 'protocols')[0];
+    ok(commits === 1 && pw && pw[3].type === 'wydanie' && pw[3].status === 'done' && pw[3].mileage === 101500 && pw[3].driverId === 'd1' && pw[3].who === 'Patryk' && pw[3].month === pw[3].at.slice(0, 7) && pw[3].problems === 1 && pw[3].items.w_equip.note === 'нет огнетушителя', tag + 'Wydanie записан целиком');
+    const vu = ops.filter(o => o[0] === 'update' && o[1] === 'vehicles' && o[2] === 'v1')[0];
+    ok(vu && vu[3].trip && vu[3].trip.protoId === 'auto' && vu[3].trip.mileage === 101500 && vu[3].mileage === 101500 && vu[3].workStatus === 'ready', tag + 'Wydanie: открыт рейс, карточка обновлена по отметке');
+    ok(!ops.some(o => o[1] === 'assignments') && !ops.some(o => o[1] === 'drivers'), tag + 'временная замена водителя не меняет закрепление');
+    ok(ops.some(o => o[0] === 'set' && /history$/.test(o[1]) && o[3].proto === 'auto' && o[3].changes.mileage[1] === 101500), tag + 'изменения карточки попали в её историю');
+    ok(ctx.location.hash === '#/protocols', tag + 'после завершения - в список протоколов');
+    // приёмка: водитель из открытого рейса, рейс считается, без обновления карточки ничего лишнего не меняется
+    Object.assign(vs[0], { trip: { protoId: 'pW1', at: '2026-12-01T08:00', driverId: 'd1', driverName: 'Dzmitry Karpovich', mileage: 101500 }, mileage: 101500 });
+    reset(); push(); ctx.location.hash = '#/protocols/new'; L.hashchange();
+    pClick('data-type', 'odbior'); pIn('plate', vs[0].plate);
+    ok(els.view.innerHTML.includes('<option value="d1" selected') && els.view.innerHTML.includes('data-it="o_tacho"'), tag + 'Odbiór: водитель из открытого рейса, свой чек-лист');
+    pIn('at', '2026-12-19T17:30'); pIn('mileage', '107900'); pCh('who', 'Mykola');
+    els.pform.h.change({ target: { id: 'p_upd', checked: true, getAttribute: () => null } });
+    ok(els.view.innerHTML.includes('data-it="o_status"') && /data-it="o_status"[^>]*disabled/.test(els.view.innerHTML), tag + 'пункт «обновить статус» отмечается сам при обновлении карточки');
+    els.pform.h.change({ target: { id: 'p_upd', checked: false, getAttribute: () => null } });
+    reset(); els.pdone.h.click(); await tick();
+    const po = ops.filter(o => o[0] === 'set' && o[1] === 'protocols')[0], vo = ops.filter(o => o[0] === 'update' && o[1] === 'vehicles')[0];
+    ok(commits === 1 && po[3].type === 'odbior' && po[3].tripFrom === 'pW1' && po[3].tripDays === 18 && po[3].tripKm === 6400 && po[3].open === 8, tag + 'Odbiór: рейс 18 дней и +6400 км, все пункты не отмечены');
+    ok(vo && vo[3].trip === 'DEL' && !('mileage' in vo[3]) && !('workStatus' in vo[3]) && ops.some(o => o[0] === 'update' && o[1] === 'protocols' && o[2] === 'pW1' && o[3].odbiorId === 'auto'), tag + 'Odbiór закрыл рейс, карточку без отметки не трогал, выдача связана с приёмкой');
+    ok(!ops.some(o => o[0] === 'delete'), tag + 'протоколы ничего не удаляют');
+    // смена закреплённого водителя из протокола
+    delete vs[0].trip; reset(); push(); ctx.location.hash = '#/protocols/new'; L.hashchange();
+    pClick('data-type', 'wydanie'); pIn('plate', vs[0].plate); pIn('mileage', '108000'); pCh('who', 'Mykola'); pCh('driverId', 'd1');
+    els.pform.h.change({ target: { id: 'p_assign', checked: true, getAttribute: () => null } });
+    reset(); els.pdone.h.click(); await tick();
+    ok(ops.some(o => o[0] === 'update' && o[1] === 'assignments' && o[2] === 'a1' && o[3].to) && ops.some(o => o[0] === 'set' && o[1] === 'assignments' && o[3].driverId === 'd1' && o[3].source === 'protocol') && ops.some(o => o[0] === 'update' && o[1] === 'drivers' && o[2] === 'd1' && o[3].vehicleId === 'v1'), tag + 'протокол может сменить закреплённого водителя (по отметке)');
+    // черновик
+    reset(); ctx.location.hash = '#/protocols/new'; L.hashchange(); pClick('data-type', 'odbior'); pIn('plate', vs[0].plate);
+    els.pdraft.h.click(); await tick();
+    const pd = ops.filter(o => o[0] === 'set' && o[1] === 'protocols')[0];
+    ok(commits === 1 && pd[3].status === 'draft' && !ops.some(o => o[1] === 'vehicles'), tag + 'черновик сохраняется без изменений авто');
+    // список: черновик сверху, последние, просмотр и исправление
+    const P = (id, o) => ({ id, data: () => Object.assign({ type: 'wydanie', who: 'Mykola', at: '2026-12-10T08:00', date: '2026-12-10', month: '2026-12', vehicleId: 'v1', plate: vs[0].plate, driverId: 'd3', driverName: 'Adam Nowak', mileage: 100000, items: { w_folder: { s: 'done', note: '' } }, note: '', status: 'done', problems: 0, open: 5 }, o) });
+    const list = [P('pDraft00000001', { status: 'draft', at: '2026-11-01T08:00' })].concat([1, 2, 3, 4, 5, 6, 7].map(i => P('pDone0000000' + i, { at: '2026-12-1' + i + 'T08:00', problems: i === 7 ? 1 : 0, items: i === 7 ? { w_state: { s: 'problem', note: 'rysa' } } : {} })));
+    pSnapCbs.forEach(cb => cb({ docs: list })); ctx.location.hash = '#/protocols'; L.hashchange();
+    const h = els.view.innerHTML;
+    ok(h.indexOf('pDraft00000001') > -1 && h.indexOf('pDraft00000001') < h.indexOf('pDone00000007') && h.includes('pDone00000002') && !h.includes('pDone00000001"'), tag + 'список: черновик сверху, только 6 последних');
+    ctx.location.hash = '#/protocols/pDone00000007'; L.hashchange();
+    ok(els.view.innerHTML.includes('id="pedit"') && els.view.innerHTML.includes('rysa') && els.view.innerHTML.includes('href="#/fleet/v1"'), tag + 'просмотр протокола: пункты, проблема, ссылки');
+    els.pedit.h.click(); ok(els.view.innerHTML.includes('id="psave"') && els.view.innerHTML.includes(D.p_edit_hint) && !els.view.innerHTML.includes('id="p_upd"'), tag + 'исправление: без обновления карточки');
+    pIn('mileage', '100100'); reset(); els.psave.h.click(); await tick();
+    ok(commits === 1 && ops.length === 1 && ops[0][0] === 'update' && ops[0][1] === 'protocols' && ops[0][2] === 'pDone00000007' && ops[0][3].edited === true && ops[0][3].mileage === 100100, tag + 'исправление меняет только протокол и ставит отметку');
+    ctx.location.hash = '#/protocols/pDraft00000001'; L.hashchange();
+    ok(els.view.innerHTML.includes('id="pdone"') && els.view.innerHTML.includes('id="pdraft"'), tag + 'черновик открывается формой для продолжения');
+    // архив за месяц
+    protoDocs = list; ctx.location.hash = '#/protocols/archive'; L.hashchange(); await tick();
+    ok(els.pa_l.innerHTML.includes('pDone00000003') && els.pa_c.textContent.includes('8'), tag + 'архив: протоколы месяца');
+    els.pa_p.h.change({ target: { checked: true } }); ok(els.pa_l.innerHTML.includes('pDone00000007') && !els.pa_l.innerHTML.includes('pDone00000003'), tag + 'архив: только с проблемами');
+    // карточка авто: последний пробег и блок протоколов; главная: копия данных
+    ctx.location.hash = '#/fleet/v1'; L.hashchange(); ok(els.view.innerHTML.includes('id="phist"') && els.view.innerHTML.includes(D.p_last_km), tag + 'карточка авто: пробег и протоколы');
+    ctx.location.hash = '#/'; L.hashchange(); ok(els.view.innerHTML.includes('id="bkgo"'), tag + 'главная: кнопка копии данных');
   }
 }
 (async () => {
