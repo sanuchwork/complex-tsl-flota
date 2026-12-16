@@ -7,9 +7,17 @@ const data = process.env.SMOKE_DATA ? JSON.parse(fs.readFileSync(process.env.SMO
 const DRV = (id, name, ph, hire, cit, st, o) => Object.assign({ id, name, phone: ph, hireDate: hire, citizenship: cit, status: st, notes: '' }, o || {});
 const ddata = process.env.SMOKE_DRIVERS ? JSON.parse(fs.readFileSync(process.env.SMOKE_DRIVERS, 'utf8')) : { version: 1, drivers: [DRV('d1', 'Dzmitry Karpovich', '+48698320160', '2020-01-10', 'BY', 'active'), DRV('d2', 'Łukasz Żak', '+380501234567', '2023-05-01', 'UA', 'sick'), DRV('d3', 'Adam Nowak', '+48600100200', '2019-04-15', 'PL', 'flota', { notes: 'a <b>' })] };
 let bad = 0; const ok = (c, m) => { if (!c) { console.log('FAIL:', m); bad++; } };
+// Сервисы для дымового теста (выдуманные, не настоящие визитки).
+const SVC = [
+  { id: 's1', name: 'Alfa Serwis', legalName: 'Alfa Serwis Sp. z o.o.', country: 'PL', city: 'Gdańsk', address: 'ul. Testowa 1', nip: '', coords: '', web: 'alfa.example.pl', services: 'mechanika', review: 'szybko <b>', repairs: '', rating: 4,
+    contacts: [{ email: 'jan@alfa.example.pl', name: 'Jan Test', phones: ['+48600100200', '+48581112233'], role: 'doradca' }] },
+  { id: 's2', name: 'Beta Garage', legalName: '', country: 'PL', city: '', address: '', nip: '', coords: '', web: '', services: '', review: '', repairs: '', rating: 0, contacts: [] },
+  { id: 's3', name: 'Gamma Auto', legalName: 'Gamma Auto SARL', country: 'FR', city: 'Lyon', address: '1 rue Test', nip: '', coords: '45.75, 4.85', web: '', services: 'freinage', review: '', repairs: 'GDA2036F — sprzęgło — 1200 €', rating: 5,
+    contacts: [{ name: 'Paul', role: '', phones: ['+33699081523'], email: '' }] }];
 const tick = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); };
 async function run(view, lang) {
-  const els = {}, L = {}, ops = []; let commits = 0, snapCb, dSnapCb, asgDocs = [];
+  const els = {}, L = {}, ops = []; let commits = 0, snapCb, dSnapCb, sSnapCb, asgDocs = [];
+  const sdocs = SVC.map(x => ({ id: x.id, data: () => JSON.parse(JSON.stringify(x)) }));
   const El = id => els[id] || (els[id] = { id, innerHTML: '', textContent: '', value: '', hidden: false, className: '', title: '', style: {}, h: {},
     setAttribute() {}, getAttribute() { return null; }, hasAttribute() { return false; }, addEventListener(t, f) { this.h[t] = f; }, focus() {}, click() {}, insertAdjacentHTML() {}, closest() { return null; } });
   const ddocs = (ddata ? ddata.drivers : []).map(d => ({ id: d.id, data: () => Object.assign({}, d) }));
@@ -18,12 +26,12 @@ async function run(view, lang) {
   const win = { addEventListener: (t, f) => { L[t] = f; }, scrollTo() {}, confirm: () => true,
     TSL_FB: { db: {}, signOut() {}, fs: { collection: (d, ...p) => ({ path: p.join('/') }), doc: (a, col, id) => col === undefined ? { col: a.path, id: 'auto' } : { col, id },
       getDocs: q => Promise.resolve(q && q.path === 'assignments' ? { empty: false, docs: asgDocs } : { empty: false, docs: [{ data: () => ({ at: null, by: 'x', changes: { driverName: ['Old', 'Brand New'] } }) }] }), query: c => c, where: () => ({}), orderBy: () => ({}), limit: () => ({}), writeBatch: batch, serverTimestamp: () => 'TS', deleteField: () => 'DEL',
-      getDoc: ref => Promise.resolve(ref && ref.col === 'photos' ? { exists: () => true, data: () => ({ dataUrl: 'data:image/jpeg;base64,FULL' }) } : { exists: () => false }), onSnapshot: (c, cb) => { if (c.path === 'drivers') { dSnapCb = cb; cb({ docs: ddocs }); } else { snapCb = cb; cb({ docs }); } return () => {}; } } } };
+      getDoc: ref => Promise.resolve(ref && ref.col === 'photos' ? { exists: () => true, data: () => ({ dataUrl: 'data:image/jpeg;base64,FULL' }) } : { exists: () => false }), onSnapshot: (c, cb) => { if (c.path === 'services') { sSnapCb = cb; cb({ docs: sdocs }); } else if (c.path === 'drivers') { dSnapCb = cb; cb({ docs: ddocs }); } else { snapCb = cb; cb({ docs }); } return () => {}; } } } };
   const ctx = { window: win, document: { getElementById: El, documentElement: {}, body: { classList: { toggle() {} } }, title: '', querySelectorAll: () => [], activeElement: null },
     localStorage: { getItem: k => k === 'tsl.view' ? view : k === 'tsl.lang' ? lang : null, setItem() {} }, navigator: { language: 'pl' },
     location: { hash: '', protocol: 'file:' }, FileReader: function () { this.readAsText = f => { this.result = f.text; Promise.resolve().then(() => this.onload()); }; }, setTimeout: () => 0, clearTimeout() {}, console, Promise };
   vm.createContext(ctx);
-  ['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/photolib.js', 'js/driverlib.js', 'js/assignlib.js', 'js/app.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }));
+  ['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/photolib.js', 'js/driverlib.js', 'js/assignlib.js', 'js/servicelib.js', 'js/app.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }));
   const tag = view + '/' + lang + ': ';
   L['tsl-auth']({ detail: { user: { email: 'x' } } });
   ok(els.view.innerHTML.includes('class="hero"') && els.view.innerHTML.includes('>' + data.vehicles.length + '<'), tag + 'главная и счётчик');
@@ -281,6 +289,74 @@ async function run(view, lang) {
     ok(hb.includes(D.as_start) && hb.includes(D.as_current) && hb.indexOf('a1') < hb.indexOf('a0') && hb.includes('data-void="a0"'), tag + 'история авто: текущий сверху, «с начала учёта», можно пометить ошибочным');
     els.ahistbox.h.click({ target: { getAttribute: k => k === 'data-void' ? 'a1' : null } }); await tick();
     ok(ops.some(o => o[0] === 'update' && o[1] === 'assignments' && o[2] === 'a1' && o[3].void === true) && ops.some(o => o[0] === 'update' && o[1] === 'vehicles' && o[2] === 'v1' && o[3].driverId === 'DEL') && !ops.some(o => o[0] === 'delete'), tag + 'ошибочная запись: помечена, не удалена, связь снята');
+  }
+
+  // ---- сервисы ----
+  {
+    const D = ctx.window.TSL_I18N[lang];
+    reset();
+    ctx.location.hash = ''; L.hashchange();
+    ok(els.view.innerHTML.includes('href="#/services"'), tag + 'раздел «Сервисы» доступен с главной');
+    ctx.location.hash = '#/services'; L.hashchange();
+    const cards = () => (els.slist.innerHTML.match(/<article class="svc/g) || []).length;
+    ok(els.view.className === 'wide' && els.view.innerHTML.includes('id="stabs"') && els.view.innerHTML.includes('🇵🇱 Polska <b>2</b>') && els.view.innerHTML.includes('<b>1</b></button>'), tag + 'сервисы: вкладки Polska / Zagranica со счётчиками');
+    ok(cards() === 2 && els.slist.innerHTML.includes('Alfa Serwis') && !els.slist.innerHTML.includes('Gamma Auto'), tag + 'сервисы: во вкладке Polska только польские');
+    ok(els.slist.innerHTML.indexOf('Alfa Serwis') < els.slist.innerHTML.indexOf('Beta Garage') && els.slist.innerHTML.includes('Alfa Serwis Sp. z o.o.'), tag + 'визитка: короткое название сверху, полное ниже, сортировка А-Я');
+    ok(els.slist.innerHTML.includes('data-copy="+48600100200"') && !els.slist.innerHTML.includes('href="tel:') && els.slist.innerHTML.includes('https://www.google.com/maps/dir/?api=1&amp;destination='), tag + 'визитка: на компьютере «Скопировать» и «Prowadź»');
+    ok(!els.slist.innerHTML.includes('szybko <b>'), tag + 'сервисы: текст экранирован');
+    els.stabs.h.click({ target: { closest: () => ({ getAttribute: () => 'abroad' }) } });
+    ok(cards() === 1 && els.slist.innerHTML.includes('Gamma Auto') && els.view.innerHTML.includes('data-f="country"'), tag + 'сервисы: вкладка Zagranica и фильтр по стране');
+    els.sq.value = '06 99 08 15'; els.sq.h.input(); ok(cards() === 1, tag + 'сервисы: поиск по телефону в местном формате');
+    els.sq.value = 'xyz'; els.sq.h.input(); ok(cards() === 0, tag + 'сервисы: ничего не найдено');
+    els.sq.value = ''; els.sq.h.input();
+    els.stabs.h.click({ target: { closest: () => ({ getAttribute: () => 'pl' }) } });
+    // карточка
+    ctx.location.hash = '#/services/s1'; L.hashchange();
+    let v = els.view.innerHTML;
+    ok(v.indexOf('Alfa Serwis Sp. z o.o.') < v.indexOf('<h1 class="dname">Alfa Serwis</h1>'), tag + 'карточка: полное название над коротким');
+    ok(v.includes('https://maps.google.com/maps?q=') && v.includes('output=embed') && v.includes('loading="lazy"') && v.includes('Gda%C5%84sk'), tag + 'карточка: встроенная карта по адресу, грузится лениво');
+    ok(v.includes('+48 600 100 200') && v.includes('+48 581 112 233') && v.includes('mailto:jan@alfa.example.pl') && v.includes('href="https://alfa.example.pl"') && !v.includes('href="tel:'), tag + 'карточка: все телефоны, почта, сайт; без «Позвонить» на компьютере');
+    ok(v.includes('data-star="5"') && v.includes('id="shist"') && !v.includes(D.sv_repairs + '</h2>') && v.includes(D.sv_review + '</h2>'), tag + 'карточка: звёзды, отзыв; у польского сервиса нет «Ремонтов»');
+    els.sstars.h.click({ target: { closest: () => ({ getAttribute: () => '2' }) } }); await tick();
+    ok(commits === 1 && ops.some(o => o[0] === 'update' && o[1] === 'services' && o[2] === 's1' && o[3].rating === 2), tag + 'звёзды: оценка сохраняется одним нажатием');
+    reset(); els.sstars.h.click({ target: { closest: () => ({ getAttribute: () => '4' }) } }); await tick();
+    ok(ops.some(o => o[0] === 'update' && o[1] === 'services' && o[3].rating === 0), tag + 'звёзды: повторное нажатие той же звезды убирает оценку');
+    ctx.navigator.userAgent = 'Android Mobile'; L.hashchange();
+    ok(els.view.innerHTML.includes('href="tel:+48600100200"') && els.view.innerHTML.includes('href="tel:+48581112233"'), tag + 'карточка: на телефоне «Позвонить» у каждого номера');
+    ctx.location.hash = '#/services'; L.hashchange(); ok(els.slist.innerHTML.includes('href="tel:+48600100200"'), tag + 'визитка: на телефоне «Позвонить»');
+    ctx.navigator.userAgent = '';
+    ctx.location.hash = '#/services/s3'; L.hashchange(); v = els.view.innerHTML;
+    ok(v.includes(D.sv_repairs + '</h2>') && v.includes('GDA2036F') && v.includes('q=45.75%2C4.85') && v.includes('+33 6 99 08 15 23'), tag + 'заграничный: «Ремонты», карта по координатам, французский номер');
+    ctx.location.hash = '#/services/s2'; L.hashchange();
+    ok(els.view.innerHTML.includes('class="svmap none"') && !els.view.innerHTML.includes('<iframe'), tag + 'без адреса: вместо карты подсказка');
+    // изменение
+    reset(); ctx.location.hash = '#/services/s1'; L.hashchange(); els.sebtn.h.click();
+    ok(els.view.innerHTML.includes('id="sform"') && els.view.innerHTML.includes('value="+48 600 100 200, +48 581 112 233"') && !els.view.innerHTML.includes('id="s_repairs"'), tag + 'форма: телефоны через запятую, у польского нет «Ремонтов»');
+    const fi = (k, val, type) => els.sform.h[type || 'input']({ type: type || 'input', target: { getAttribute: a => a === 'data-k' ? k : null, value: val } });
+    const ci = (i, k, val) => els.sform.h.input({ type: 'input', target: { getAttribute: a => a === 'data-c' ? String(i) : a === 'data-ck' ? k : null, value: val } });
+    els.sesave.h.click(); ok(commits === 0 && els.semsg.textContent === D.e_nochange, tag + 'форма: без изменений ничего не пишется (порядок полей контакта не важен)');
+    ci(0, 'phones', '0048 600 100 200, 12345'); els.sesave.h.click(); ok(commits === 0 && els.semsg.textContent === D.sv_req_phone, tag + 'форма: плохой телефон отклонён');
+    ci(0, 'phones', '0048 600 100 200'); fi('review', ' Szybko,\n  tanio '); fi('nip', '584-000-00-00'); fi('name', 'Beta  garage'); els.sesave.h.click();
+    ok(commits === 0 && els.semsg.textContent === D.sv_dup, tag + 'форма: повтор названия отклонён');
+    fi('name', 'Alfa'); els.sesave.h.click(); await tick();
+    const up = ops.filter(o => o[0] === 'update' && o[1] === 'services')[0];
+    ok(commits === 1 && up && up[3].name === 'Alfa' && up[3].review === 'Szybko,\ntanio' && up[3].nip === '584-000-00-00' && JSON.stringify(up[3].contacts[0].phones) === '["+48600100200"]' && !('country' in up[3]), tag + 'форма: сохраняются только изменённые поля, телефон 0048 → +48');
+    ok(ops.some(o => o[0] === 'set' && o[1] === 'services/s1/history' && o[3].changes.name && o[3].changes.name[1] === 'Alfa'), tag + 'форма: запись в истории изменений');
+    // новый сервис
+    reset(); ctx.location.hash = '#/services/new'; L.hashchange();
+    ok(els.view.innerHTML.includes('id="sform"') && els.view.innerHTML.includes('id="cadd"'), tag + 'новый сервис: форма');
+    els.sesave.h.click(); ok(commits === 0 && els.semsg.textContent === D.sv_req_name, tag + 'новый сервис: без названия нельзя');
+    fi('name', 'Delta'); fi('country', 'DE', 'change'); ok(els.view.innerHTML.includes('id="s_repairs"'), tag + 'новый сервис: у заграничного появляется «Ремонты»');
+    fi('coords', 'abc'); els.sesave.h.click(); ok(commits === 0 && els.semsg.textContent === D.sv_req_coords, tag + 'новый сервис: плохие координаты отклонены');
+    fi('coords', '52.52,13.405'); ci(0, 'phones', '+49 30 1234567'); els.sesave.h.click(); await tick();
+    const ns = ops.filter(o => o[0] === 'set' && o[1] === 'services')[0];
+    ok(commits === 1 && ns && ns[2] === 's4' && ns[3].country === 'DE' && ns[3].coords === '52.52, 13.405' && ns[3].rating === 0 && ctx.location.hash === '#/services/s4', tag + 'новый сервис: записан с кодом s4, открыта его карточка');
+    // архив
+    reset(); ctx.location.hash = '#/services/s2'; L.hashchange(); els.searchive.h.click(); await tick();
+    ok(ops.some(o => o[0] === 'update' && o[1] === 'services' && o[2] === 's2' && o[3].archived === true) && !ops.some(o => o[0] === 'delete'), tag + 'архив: сервис не удаляется, а помечается');
+    // остальные разделы не сломаны
+    ctx.location.hash = '#/fleet'; L.hashchange(); ok(els.fl.innerHTML.length > 0 && els.view.innerHTML.includes('id="fq"'), tag + 'после сервисов автопарк работает');
+    ctx.location.hash = '#/drivers'; L.hashchange(); ok(els.dlist.innerHTML.includes('href="#/drivers/'), tag + 'после сервисов водители работают');
   }
 }
 (async () => {

@@ -18,6 +18,7 @@
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
     filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
+    phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'
   };
   var $nav = document.getElementById('nav'), $view = document.getElementById('view'), $lang = document.getElementById('lang'), $out = document.getElementById('out');
@@ -52,7 +53,8 @@
     var p = h.split('/');
     if (p[0] === 'fleet' && (p[1] === 'new' || /^v\d+$/.test(p[1] || ''))) return 'fleet/' + p[1];
     if (p[0] === 'drivers' && (p[1] === 'new' || /^d\d+$/.test(p[1] || ''))) return 'drivers/' + p[1];
-    return h === 'import' || h === 'import-drivers' || h === 'link-drivers' || SECTIONS.indexOf(h) > -1 ? h : '';
+    if (p[0] === 'services' && (p[1] === 'new' || /^s\d+$/.test(p[1] || ''))) return 'services/' + p[1];
+    return h === 'import' || h === 'import-drivers' || h === 'import-services' || h === 'link-drivers' || SECTIONS.indexOf(h) > -1 ? h : '';
   }
 
   function renderLang() {
@@ -1204,6 +1206,417 @@
     }
   }
 
+  /* ---- сервисы: визитки Polska / Zagranica, карточка с картой, звёзды, отзыв, ремонты ---- */
+  var services = [], svState = '', unsubS = null;
+  var sv = { q: '', tab: 'pl', open: false, arch: false, sort: 'name', f: {} };
+  var sEditId = null, sDraft = null, sFlash = '', sFlashNext = '';
+  var SFIELDS = ['name', 'legalName', 'country', 'city', 'address', 'nip', 'coords', 'web', 'services', 'contacts', 'review', 'repairs'];
+  var SLBL = { name: 'sv_name', legalName: 'sv_legal', country: 'sv_country', city: 'sv_city', address: 'sv_address', nip: 'sv_nip', coords: 'sv_coords', web: 'sv_web', services: 'sv_services',
+    contacts: 'sv_contacts', review: 'sv_review', repairs: 'sv_repairs', rating: 'sv_rating', archived: 'l_archive' };
+  function SV() { return window.TSL_SERVICES; }
+  function startServices() {
+    var fb = window.TSL_FB;
+    if (unsubS || !fb || !fb.fs) return;
+    unsubS = fb.fs.onSnapshot(fb.fs.collection(fb.db, 'services'), function (snap) {
+      services = snap.docs.map(function (x) { var s = x.data(); s.id = x.id; return s; });
+      svState = 'ok'; refreshServices();
+    }, function () { svState = 'error'; refreshServices(); });
+  }
+  function stopServices() { if (unsubS) unsubS(); unsubS = null; services = []; svState = ''; sEditId = null; sDraft = null; }
+  function refreshServices() {
+    if (!user) return;
+    var r = route();
+    if (sEditId && (r === 'services/' + sEditId || r === 'services/new')) return;   // не стираем форму
+    if (r === 'services' && document.activeElement && document.activeElement.id === 'sq') paintServices();   // не мешаем набирать поиск
+    else if (r.indexOf('services') === 0) render();
+  }
+  function svById(id) { return services.filter(function (x) { return x.id === id; })[0]; }
+  function cname(c) {
+    try { if (typeof Intl.DisplayNames === 'function') return new Intl.DisplayNames([lang], { type: 'region' }).of(c) || c; } catch (e) {}
+    return c;
+  }
+  function countryText(c) { return c ? c + ' · ' + cname(c) : ''; }
+  function starsRO(n) {
+    n = SV().rating(n);
+    var s = ''; for (var i = 1; i <= 5; i++) s += '<span class="st' + (i <= n ? ' on' : '') + '">★</span>';
+    return '<span class="stars" role="img" aria-label="' + esc(n ? t('sv_stars_n').replace('{n}', n) : t('sv_stars_none')) + '">' + s + '</span>';
+  }
+  function starsRW(s) {
+    var n = SV().rating(s.rating), out = '';
+    for (var i = 1; i <= 5; i++) out += '<button type="button" class="st' + (i <= n ? ' on' : '') + '" data-star="' + i + '" aria-pressed="' + (i === n) + '" aria-label="' + esc(t('sv_stars_n').replace('{n}', i)) + '">★</button>';
+    return '<span class="stars rw" id="sstars">' + out + '</span><small class="mut">' + t(n ? 'sv_stars_hint_clear' : 'sv_stars_hint') + '</small><span id="ssmsg" class="msg" role="status"></span>';
+  }
+  function firstPhone(s) { var c = (s.contacts || []).filter(function (x) { return x.phones && x.phones.length; })[0]; return c ? c.phones[0] : ''; }
+  function placeText(s) { return [s.city, s.country && !SV().isPL(s) ? cname(s.country) : ''].filter(Boolean).join(', '); }
+  function svCard(s) {
+    var q = SV().mapQuery(s), ph = firstPhone(s), mob = isMobile();
+    var act = (ph ? (mob ? '<a class="btn small" href="tel:' + esc(SV().cleanPhone(ph)) + '">' + t('dr_call') + '</a>' : '<button type="button" class="btn small" data-copy="' + esc(SV().cleanPhone(ph)) + '">' + t('dr_copy') + '</button>') : '') +
+      (q ? '<a class="btn small ghost" href="' + esc(SV().navUrl(q)) + '" target="_blank" rel="noopener">' + t('sv_nav') + '</a>' : '');
+    return '<article class="svc' + (s.archived ? ' sarch' : '') + '"><a class="svlink" href="#/services/' + esc(s.id) + '"><div class="svh"><b class="dname">' + esc(s.name) + '</b>' + starsRO(s.rating) + '</div>' +
+      (s.legalName && s.legalName !== s.name ? '<div class="svlegal">' + esc(s.legalName) + '</div>' : '') +
+      '<div class="chips">' + (s.archived ? chip('warn', 'alert', t('sv_ar_banner')) : '') + (placeText(s) ? chip('', 'pin', placeText(s)) : '') + (ph ? chip('', 'phone', SV().phoneShow(ph)) : '') + '</div>' +
+      (s.services ? '<p class="svserv">' + esc(s.services) + '</p>' : '') + '</a>' + (act ? '<div class="svact">' + act + '</div>' : '') + '</article>';
+  }
+  function svBase() { return services.filter(function (s) { return !!s.archived === sv.arch; }); }
+  function servicesView() {
+    var arN = services.filter(function (s) { return s.archived; }).length;
+    if (sv.arch && !arN) sv.arch = false;
+    var head = '<div class="page"><div class="phead"><h1><span class="ico">' + svg('services') + '</span>' + t(sv.arch ? 'sv_archive' : 's_services') + '</h1><div class="pact">' +
+      (sv.arch ? '<button type="button" class="btn small" id="sarch">' + t('sv_back_active') + '</button>'
+        : '<a class="btn small" href="#/services/new" id="sadd2">+ ' + t('sv_add') + '</a>' + (arN ? '<button type="button" class="link" id="sarch">' + t('sv_archive') + ' (' + arN + ')</button>' : '')) + '</div></div>' + sFlashHtml();
+    if (svState === '') return head + '<div class="splash"><p>' + t('loading') + '</p></div></div>';
+    if (svState === 'error') return head + '<p class="msg">' + t('sv_error') + '</p></div>';
+    if (!services.length) return head + '<p class="lead">' + t('sv_nodata') + '</p><p><a class="link" href="#/import-services">' + t('sv_load_file') + '</a></p></div>';
+    var base = svBase(), nPL = base.filter(SV().isPL).length;
+    var tabs = '<div class="seg tabs" id="stabs" role="group" aria-label="' + esc(t('s_services')) + '"><button type="button" data-tab="pl" aria-pressed="' + (sv.tab === 'pl') + '">🇵🇱 Polska <b>' + nPL + '</b></button>' +
+      '<button type="button" data-tab="abroad" aria-pressed="' + (sv.tab === 'abroad') + '">🌍 ' + t('sv_abroad') + ' <b>' + (base.length - nPL) + '</b></button></div>';
+    var bar = '<div class="bar"><label class="search">' + svg('search') + '<input id="sq" type="search" autocomplete="off" placeholder="' + esc(t('sv_search')) + '"></label>' +
+      '<button type="button" class="fbtn" id="sopen" aria-expanded="' + sv.open + '">' + svg('filter') + t('f_filters') + '<span class="badge" id="sbadge"></span></button></div>';
+    var cs = {}; base.forEach(function (s) { if (!SV().isPL(s) && s.country) cs[s.country] = 1; });
+    var panel = '<div class="panel" id="spanel"' + (sv.open ? '' : ' hidden') + '>' +
+      (sv.tab === 'abroad' ? '<label class="fsel"><span>' + t('sv_country') + '</span><select data-f="country">' + opt('', t('f_all'), sv.f.country || '') + Object.keys(cs).sort().map(function (c) { return opt(c, countryText(c), sv.f.country || ''); }).join('') + '</select></label>' : '') +
+      '<label class="fsel"><span>' + t('sv_rating') + '</span><select data-f="stars">' + opt('', t('f_all'), sv.f.stars || '') + [5, 4, 3, 2, 1].map(function (n) { return opt(String(n), t('sv_min_stars').replace('{n}', n), sv.f.stars || ''); }).join('') + '</select></label>' +
+      '<label class="fsel"><span>' + t('f_sort') + '</span><select id="ssort">' + opt('name', t('sv_sort_name'), sv.sort) + opt('rating', t('sv_sort_rating'), sv.sort) + '</select></label>' +
+      '<button type="button" class="link" id="sreset">' + t('f_reset') + '</button></div>';
+    return head + tabs + bar + panel + '<p class="count" id="scount"></p><div id="slist" class="svcs"></div></div>';
+  }
+  function paintServices() {
+    var out = document.getElementById('slist');
+    if (!out) return;
+    var L = SV(), base = svBase().filter(function (s) { return sv.tab === 'pl' ? L.isPL(s) : !L.isPL(s); });
+    var list = L.sorted(base.filter(function (s) { return L.matches(s, sv); }), sv.sort), n = 0;
+    Object.keys(sv.f).forEach(function (k) { if (sv.f[k]) n++; });
+    document.getElementById('sbadge').textContent = n ? String(n) : '';
+    document.getElementById('scount').textContent = t('f_count').replace('{n}', list.length).replace('{m}', base.length);
+    out.innerHTML = list.length ? list.map(svCard).join('') : '<p class="lead">' + t(base.length ? 'f_empty' : 'sv_tab_empty') + '</p>';
+  }
+  function bindServices() {
+    var sa = document.getElementById('sarch');
+    if (sa) sa.addEventListener('click', function () { sv.arch = !sv.arch; render(); });
+    var q = document.getElementById('sq');
+    if (!q) return;
+    q.value = sv.q;
+    q.addEventListener('input', function () { sv.q = q.value; paintServices(); });
+    document.getElementById('stabs').addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-tab]') : null, tb = b && b.getAttribute('data-tab');
+      if (tb && tb !== sv.tab) { sv.tab = tb; delete sv.f.country; render(); }
+    });
+    var panel = document.getElementById('spanel'), fo = document.getElementById('sopen');
+    fo.addEventListener('click', function () { sv.open = !sv.open; panel.hidden = !sv.open; fo.setAttribute('aria-expanded', String(sv.open)); });
+    panel.addEventListener('change', function (e) {
+      var el = e.target;
+      if (el.hasAttribute('data-f')) sv.f[el.getAttribute('data-f')] = el.value;
+      else if (el.id === 'ssort') sv.sort = el.value;
+      paintServices();
+    });
+    document.getElementById('sreset').addEventListener('click', function () { sv.f = {}; sv.q = ''; sv.sort = 'name'; render(); });
+    document.getElementById('slist').addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-copy]') : null;
+      if (b) copyText(b.getAttribute('data-copy'), function (ok) { b.textContent = t(ok ? 'sv_copied' : 'dr_copy_fail'); });
+    });
+    paintServices();
+  }
+  function copyText(txt, done) {
+    function legacy() {
+      try {
+        var ta = document.createElement('textarea'); ta.value = txt; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); var ok = document.execCommand('copy'); document.body.removeChild(ta); done(!!ok);
+      } catch (e) { done(false); }
+    }
+    var nav = window.navigator || navigator;
+    if (nav && nav.clipboard && nav.clipboard.writeText) nav.clipboard.writeText(txt).then(function () { done(true); }, legacy);
+    else legacy();
+  }
+  function sFlashHtml() { return sFlash ? '<p class="msg' + (sFlash === 'e_err' ? '' : ' ok') + '" role="status">' + t(sFlash) + '</p>' : ''; }
+
+  // Карточка сервиса
+  function contactsHtml(s) {
+    var mob = isMobile(), L = SV();
+    var list = (s.contacts || []).filter(function (c) { return c.name || c.role || c.email || (c.phones && c.phones.length); });
+    if (!list.length) return '';
+    return list.map(function (c) {
+      return '<div class="contact">' + (c.name ? '<b>' + esc(c.name) + '</b>' : '') + (c.role ? '<span class="mut">' + esc(c.role) + '</span>' : '') +
+        (c.phones || []).map(function (p) {
+          var cp = L.cleanPhone(p);
+          return '<div class="cph"><span class="phone">' + esc(L.phoneShow(p)) + '</span><span class="phact"><button type="button" class="btn small ghost" data-copy="' + esc(cp) + '">' + t('dr_copy') + '</button>' +
+            (mob ? '<a class="btn small" href="tel:' + esc(cp) + '">' + t('dr_call') + '</a>' : '') + '</span></div>';
+        }).join('') + (c.email ? '<a class="mail" href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : '') + '</div>';
+    }).join('');
+  }
+  function webHtml(s) {
+    return SV().webList(s.web).map(function (w) { var u = SV().webUrl(w); return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(w.replace(/^https?:\/\//i, '')) + '</a>' : esc(w); }).join('<br>');
+  }
+  function mapBlock(s) {
+    var q = SV().mapQuery(s);
+    if (!q) return '<div class="svmap none"><p class="mut">' + t('sv_nomap') + '</p></div>';
+    return '<div class="svmap"><iframe src="' + esc(SV().mapUrl(q, lang)) + '" title="' + esc(t('sv_map') + ': ' + s.name) + '" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>' +
+      '<p class="maprow"><a class="btn small" href="' + esc(SV().navUrl(q)) + '" target="_blank" rel="noopener">' + svg('pin') + t('sv_nav') + '</a>' + (SV().coordsOk(s.coords) ? '<small class="mut">' + t('sv_by_coords') + '</small>' : '') + '</p></div>';
+  }
+  function serviceView(id) {
+    var back = '<p><a class="back" href="#/services">' + t('s_services') + '</a></p>';
+    if (svState === '') return '<div class="page">' + back + '<div class="splash"><p>' + t('loading') + '</p></div></div>';
+    var s = svById(id);
+    if (!s) return '<div class="page">' + back + '<p class="lead">' + t('sv_none') + '</p></div>';
+    function kv(label, html) { return '<div class="kv"><dt>' + label + '</dt><dd>' + (html || '<span class="mut">—</span>') + '</dd></div>'; }
+    var editing = sEditId === id;
+    var top = (s.legalName ? '<p class="svlegal big">' + esc(s.legalName) + '</p>' : '') + '<h1 class="dname">' + esc(s.name) + '</h1>' +
+      (placeText(s) ? '<div class="chips">' + chip('', 'pin', placeText(s)) + '</div>' : '');
+    if (editing) return '<div class="page vehicle">' + back + sFlashHtml() + top + sForm() + '</div>';
+    return '<div class="page vehicle">' + back + sFlashHtml() + (s.archived ? sArchBanner(s) : '') + top +
+      '<div class="svrate">' + (s.archived ? starsRO(s.rating) : starsRW(s)) + '</div>' +
+      '<p class="ebar"><button type="button" class="btn small" id="sebtn">' + t('e_edit') + '</button></p>' +
+      '<div class="svgrid"><dl class="kvs">' + kv(t('sv_contacts'), contactsHtml(s)) + kv(t('sv_address'), esc([s.address, s.city].filter(Boolean).join(', '))) + kv(t('sv_country'), esc(countryText(s.country))) +
+      kv(t('sv_nip'), esc(s.nip)) + kv(t('sv_web'), webHtml(s)) + kv(t('sv_services'), esc(s.services)) + '</dl>' + mapBlock(s) + '</div>' +
+      '<section class="note"><h2>' + t('sv_review') + '</h2>' + (s.review ? '<p>' + esc(s.review) + '</p>' : '<p class="mut">' + t('sv_review_empty') + '</p>') + '</section>' +
+      (SV().isPL(s) ? '' : '<section class="note"><h2>' + t('sv_repairs') + '</h2>' + (s.repairs ? '<p>' + esc(s.repairs) + '</p>' : '<p class="mut">' + t('sv_repairs_empty') + '</p>') + '</section>') +
+      '<span id="scmsg" class="msg" role="status"></span>' +
+      '<details class="hist" id="shist"><summary>' + t('h_title') + '</summary><div id="shistbox" class="hbox"></div></details>' + sArchBlock(s) + '</div>';
+  }
+  // Черновик формы: контакты хранятся с телефонами одной строкой через запятую.
+  function sDraftFrom(s) {
+    var d = {};
+    SFIELDS.forEach(function (k) { d[k] = k === 'contacts' ? (s.contacts || []).map(function (c) { return { name: c.name || '', role: c.role || '', phones: (c.phones || []).map(SV().phoneShow).join(', '), email: c.email || '' }; }) : s[k] === undefined ? '' : s[k]; });
+    if (!d.contacts.length) d.contacts.push({ name: '', role: '', phones: '', email: '' });
+    return d;
+  }
+  function snext() {
+    var d = sDraft, L = SV();
+    return { name: L.tidy(d.name), legalName: L.tidy(d.legalName), country: d.country, city: L.tidy(d.city), address: L.tidy(d.address), nip: L.tidy(d.nip), coords: L.cleanCoords(d.coords),
+      web: L.webList(d.web).join('\n'), services: multi(d.services), review: multi(d.review), repairs: d.country === 'PL' && !multi(d.repairs) ? '' : multi(d.repairs),
+      contacts: d.contacts.map(function (c) { return { name: L.tidy(c.name), role: L.tidy(c.role), phones: L.phoneList(c.phones), email: L.tidy(c.email) }; })
+        .filter(function (c) { return c.name || c.role || c.email || c.phones.length; }) };
+  }
+  function scur(s, k) { return k === 'contacts' ? (s.contacts || []) : s[k] === undefined ? '' : s[k]; }
+  function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+  // База может вернуть поля контакта в другом порядке, поэтому контакты сравниваются по значениям.
+  function canon(k, v) { return k === 'contacts' ? (v || []).map(function (c) { return [c.name || '', c.role || '', (c.phones || []).join(','), c.email || '']; }) : v; }
+  function sChanged(s) { var n = snext(); return SFIELDS.filter(function (k) { return !same(canon(k, n[k]), canon(k, scur(s, k))); }); }
+  function sCheck(n, selfId) {
+    var L = SV(), self = selfId || '', key = function (x) { return L.norm(x).replace(/[^a-z0-9]/g, ''); };
+    if (!n.name) return 'sv_req_name';
+    if (services.some(function (x) { return x.id !== self && key(x.name) === key(n.name); })) return 'sv_dup';
+    if (L.COUNTRIES.indexOf(n.country) < 0) return 'sv_req_country';
+    if (n.coords && !L.coordsOk(n.coords)) return 'sv_req_coords';
+    for (var i = 0; i < n.contacts.length; i++) {
+      var c = n.contacts[i];
+      for (var j = 0; j < c.phones.length; j++) if (!L.phoneOk(c.phones[j])) return 'sv_req_phone';
+      if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) return 'sv_req_email';
+    }
+    return '';
+  }
+  function sinp(k, type, extra) { return '<input id="s_' + k + '" data-k="' + k + '" type="' + type + '" value="' + esc(sDraft[k]) + '"' + (extra || '') + '>'; }
+  function sfld(k, label, html, cls) { return '<div class="field' + (cls ? ' ' + cls : '') + '"><label for="s_' + k + '">' + label + '</label>' + html + '</div>'; }
+  function sarea(k, rows) { return '<textarea id="s_' + k + '" data-k="' + k + '" rows="' + (rows || 3) + '">' + esc(sDraft[k]) + '</textarea>'; }
+  function cRow(c, i) {
+    function ci(k, type, label, extra) { return '<div class="field"><label for="c_' + i + '_' + k + '">' + label + '</label><input id="c_' + i + '_' + k + '" data-c="' + i + '" data-ck="' + k + '" type="' + type + '" value="' + esc(c[k]) + '"' + (extra || '') + '></div>'; }
+    return '<div class="crow wide"><div class="chead"><b>' + t('sv_contact') + ' ' + (i + 1) + '</b>' + (sDraft.contacts.length > 1 ? '<button type="button" class="link" data-cdel="' + i + '">' + t('sv_contact_del') + '</button>' : '') + '</div>' +
+      ci('name', 'text', t('sv_c_name'), ' autocomplete="off"') + ci('role', 'text', t('sv_c_role'), ' autocomplete="off"') +
+      ci('phones', 'tel', t('sv_c_phones'), ' inputmode="tel" autocomplete="off"') + ci('email', 'email', t('sv_c_email'), ' inputmode="email" autocomplete="off"') + '</div>';
+  }
+  function sForm() {
+    var mode = sEditId === 'new' ? 'new' : 'edit';
+    var cs = [['', t('sv_pick')]].concat(SV().COUNTRIES.map(function (c) { return [c, countryText(c)]; }));
+    return '<div class="eform" id="sform"><section class="esec"><h2>' + t('sv_sec_main') + '</h2>' +
+      sfld('name', t('sv_name'), sinp('name', 'text', ' autocomplete="off"') + '<small class="mut">' + t('sv_name_hint') + '</small>') +
+      sfld('legalName', t('sv_legal'), sinp('legalName', 'text', ' autocomplete="off"')) +
+      sfld('country', t('sv_country'), '<select id="s_country" data-k="country">' + cs.map(function (o) { return opt(o[0], o[1], sDraft.country); }).join('') + '</select>') +
+      sfld('nip', t('sv_nip'), sinp('nip', 'text', ' autocomplete="off"')) +
+      sfld('address', t('sv_address'), sinp('address', 'text', ' autocomplete="off"')) + sfld('city', t('sv_city'), sinp('city', 'text', ' autocomplete="off"') + '<small class="mut">' + t('sv_city_hint') + '</small>') +
+      sfld('coords', t('sv_coords'), sinp('coords', 'text', ' inputmode="decimal" autocomplete="off" placeholder="54.3520, 18.6466"') + '<small class="mut">' + t('sv_coords_hint') + '</small>', 'wide') +
+      sfld('services', t('sv_services'), sarea('services', 2), 'wide') + sfld('web', t('sv_web'), sinp('web', 'text', ' autocomplete="off"') + '<small class="mut">' + t('sv_web_hint') + '</small>', 'wide') + '</section>' +
+      '<section class="esec" id="scontacts"><h2>' + t('sv_contacts') + '</h2>' + sDraft.contacts.map(cRow).join('') + '<p class="wide mut small">' + t('sv_c_phones_hint') + '</p>' +
+      '<p class="wide"><button type="button" class="btn small ghost" id="cadd">+ ' + t('sv_contact_add') + '</button></p></section>' +
+      '<section class="esec"><h2>' + t('sv_sec_notes') + '</h2>' + sfld('review', t('sv_review'), sarea('review', 4) + '<small class="mut">' + t('sv_review_hint') + '</small>', 'wide') +
+      (sDraft.country && sDraft.country !== 'PL' ? sfld('repairs', t('sv_repairs'), sarea('repairs', 5) + '<small class="mut">' + t('sv_repairs_hint') + '</small>', 'wide') : '') + '</section>' +
+      '<p id="semsg" class="msg" role="alert"></p><div class="ebtns"><button type="button" class="btn" id="sesave">' + t(mode === 'new' ? 'sv_save_new' : 'e_save') + '</button><button type="button" class="link" id="secancel">' + t('e_cancel') + '</button></div></div>';
+  }
+  function onSField(e) {
+    var el = e.target, k = el && el.getAttribute && el.getAttribute('data-k'), ci = el && el.getAttribute && el.getAttribute('data-c');
+    if (ci !== null && ci !== undefined && ci !== '') { sDraft.contacts[+ci][el.getAttribute('data-ck')] = el.value; return; }
+    if (!k) return;
+    var was = sDraft.country;
+    sDraft[k] = el.value;
+    if (k === 'country' && e.type === 'change' && (was === 'PL') !== (el.value === 'PL')) render();   // окно «Ремонты» есть только у заграничных
+  }
+  function sHistRef(fb, id) { return fb.fs.doc(fb.fs.collection(fb.db, 'services', id, 'history')); }
+  function bindSForm(s) {
+    var form = document.getElementById('sform');
+    if (!form) return;
+    form.addEventListener('input', onSField);
+    form.addEventListener('change', onSField);
+    form.addEventListener('click', function (e) {
+      var el = e.target, d = el && el.getAttribute ? el.getAttribute('data-cdel') : null;
+      if (d !== null && d !== undefined && d !== '') { sDraft.contacts.splice(+d, 1); render(); }
+    });
+    document.getElementById('cadd').addEventListener('click', function () { sDraft.contacts.push({ name: '', role: '', phones: '', email: '' }); render(); });
+    document.getElementById('secancel').addEventListener('click', function () {
+      var dirty = s ? sChanged(s).length : !same(sDraft, sNewDraft());
+      if (dirty && !window.confirm(t('e_confirm_cancel'))) return;
+      sEditId = null; sDraft = null;
+      if (s) render(); else location.hash = '#/services';
+    });
+    document.getElementById('sesave').addEventListener('click', function () { if (s) saveService(s); else addService(); });
+  }
+  function saveService(s) {
+    var n = snext(), keys = sChanged(s), fb = window.TSL_FB, fs = fb.fs, msg = document.getElementById('semsg'), er = sCheck(n, s.id);
+    if (er) { msg.textContent = t(er); return; }
+    if (!keys.length) { msg.textContent = t('e_nochange'); return; }
+    var patch = {}, changes = {}, b = fs.writeBatch(fb.db);
+    keys.forEach(function (k) { patch[k] = n[k]; changes[k] = [scur(s, k), n[k]]; });
+    patch.updatedAt = fs.serverTimestamp(); patch.updatedBy = user.email;
+    b.update(fs.doc(fb.db, 'services', s.id), patch);
+    b.set(sHistRef(fb, s.id), { at: fs.serverTimestamp(), by: user.email, name: n.name, changes: changes });
+    sEditId = null; sDraft = null; sFlash = 'e_saved';
+    b.commit().catch(function () { sFlash = 'e_err'; render(); });
+    render();
+  }
+  function setRating(s, n) {
+    var fb = window.TSL_FB, fs = fb.fs, old = SV().rating(s.rating), v = n === old ? 0 : n, b = fs.writeBatch(fb.db);
+    b.update(fs.doc(fb.db, 'services', s.id), { rating: v, updatedAt: fs.serverTimestamp(), updatedBy: user.email });
+    b.set(sHistRef(fb, s.id), { at: fs.serverTimestamp(), by: user.email, name: s.name, changes: { rating: [old, v] } });
+    b.commit().catch(function () { var m = document.getElementById('ssmsg'); if (m) m.textContent = t('e_err'); });
+  }
+  function sValText(k, x) {
+    if (k === 'contacts') return (x || []).map(function (c) { return [c.name, (c.phones || []).join(', '), c.email].filter(Boolean).join(' · '); }).join(' | ') || '—';
+    if (k === 'rating') return x ? x + ' ★' : '—';
+    if (k === 'country') return countryText(x) || '—';
+    if (k === 'archived') return t(x ? 'sv_ar_banner' : 'ar_active');
+    return x === '' || x === undefined || x === null ? '—' : String(x);
+  }
+  function loadSvHistory(id) {
+    var fb = window.TSL_FB, fs = fb.fs, box = document.getElementById('shistbox');
+    if (!box) return;
+    box.textContent = t('loading');
+    fs.getDocs(fs.query(fs.collection(fb.db, 'services', id, 'history'), fs.orderBy('at', 'desc'), fs.limit(20))).then(function (snap) {
+      var el = document.getElementById('shistbox');
+      if (!el) return;
+      if (snap.empty) { el.textContent = t('h_empty'); return; }
+      el.innerHTML = snap.docs.map(function (x) {
+        var h = x.data(), at = h.at && h.at.toDate ? h.at.toDate() : new Date();
+        var items = h.created ? '<li>' + esc(t('sv_added')) + '</li>' : Object.keys(h.changes || {}).map(function (k) {
+          var c = h.changes[k];
+          return '<li><b>' + esc(t(SLBL[k] || 'sv_review')) + ':</b> ' + esc(sValText(k, c[0])) + ' → ' + esc(sValText(k, c[1])) + '</li>';
+        }).join('');
+        return '<div class="he"><div class="hd">' + esc(new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(at)) + ' · ' + esc(h.by || '') + '</div><ul>' + items + '</ul></div>';
+      }).join('');
+    }, function () { var el = document.getElementById('shistbox'); if (el) el.textContent = t('e_err'); });
+  }
+  function bindService(id) {
+    var s = svById(id);
+    if (!s) return;
+    if (sEditId === id) return bindSForm(s);
+    var eb = document.getElementById('sebtn'), hd = document.getElementById('shist'), st = document.getElementById('sstars');
+    if (eb) eb.addEventListener('click', function () { sEditId = id; sDraft = sDraftFrom(s); sFlash = ''; render(); });
+    if (hd) hd.addEventListener('toggle', function () { if (hd.open) loadSvHistory(id); });
+    if (st) st.addEventListener('click', function (e) { var b = e.target && e.target.closest ? e.target.closest('[data-star]') : null; if (b) setRating(s, +b.getAttribute('data-star')); });
+    var ea = document.getElementById('searchive'), er = document.getElementById('srestore');
+    if (ea) ea.addEventListener('click', function () { archiveService(s, true); });
+    if (er) er.addEventListener('click', function () { archiveService(s, false); });
+  }
+  function svCopy(e) {
+    if (route().indexOf('services/') !== 0) return;
+    var b = e.target && e.target.closest ? e.target.closest('[data-copy]') : null, m = document.getElementById('scmsg');
+    if (!b) return;
+    copyText(b.getAttribute('data-copy'), function (ok) { b.textContent = t(ok ? 'sv_copied' : 'dr_copy'); if (m && !ok) { m.className = 'msg'; m.textContent = t('dr_copy_fail'); } });
+  }
+  function sNewDraft() { return { name: '', legalName: '', country: sv.tab === 'abroad' ? '' : 'PL', city: '', address: '', nip: '', coords: '', web: '', services: '', contacts: [{ name: '', role: '', phones: '', email: '' }], review: '', repairs: '' }; }
+  function svAddView() {
+    var back = '<p><a class="back" href="#/services">' + t('s_services') + '</a></p>';
+    if (svState === '') return '<div class="page">' + back + '<div class="splash"><p>' + t('loading') + '</p></div></div>';
+    if (sEditId !== 'new' || !sDraft) { sEditId = 'new'; sDraft = sNewDraft(); }
+    return '<div class="page">' + back + '<h1>' + t('sv_add_title') + '</h1>' + sForm() + '</div>';
+  }
+  function nextServiceNo() { return services.reduce(function (m, s) { var n = parseInt(String(s.id).slice(1), 10); return n > m ? n : m; }, 0) + 1; }
+  function addService() {
+    var n = snext(), fb = window.TSL_FB, fs = fb.fs, er = sCheck(n, '');
+    function bad(k) { var m = document.getElementById('semsg'); if (m) m.textContent = t(k); }
+    if (er) return bad(er);
+    var id = 's' + nextServiceNo(), ref = fs.doc(fb.db, 'services', id);
+    document.getElementById('sesave').disabled = true;
+    fs.getDoc(ref).then(function (x) {
+      if (x.exists()) { document.getElementById('sesave').disabled = false; return bad('e_err'); }
+      var b = fs.writeBatch(fb.db);
+      b.set(ref, Object.assign({}, n, { rating: 0, createdAt: fs.serverTimestamp(), createdBy: user.email }));
+      b.set(sHistRef(fb, id), { at: fs.serverTimestamp(), by: user.email, name: n.name, created: true, changes: {} });
+      sEditId = null; sDraft = null; sFlashNext = 'sv_added'; sv.tab = n.country === 'PL' ? 'pl' : 'abroad';
+      b.commit().catch(function () { sFlash = 'e_err'; render(); });
+      location.hash = '#/services/' + id;
+    }, function () { document.getElementById('sesave').disabled = false; bad('e_err'); });
+  }
+  // Архив вместо удаления: сервис пропадает из списка, но данные, отзыв и ремонты остаются.
+  function sArchBanner(s) { return '<div class="archbox"><b>' + t('sv_ar_banner') + '</b><button type="button" class="btn small" id="srestore">' + t('sv_ar_restore') + '</button></div>'; }
+  function sArchBlock(s) { return s.archived ? '' : '<p class="dz"><button type="button" class="btn danger small" id="searchive">' + t('sv_arch_btn') + '</button></p>'; }
+  function archiveService(s, on) {
+    var fb = window.TSL_FB, fs = fb.fs;
+    if (!window.confirm(t(on ? 'sv_arch_confirm' : 'sv_ar_restore_confirm').replace('{name}', s.name))) return;
+    var b = fs.writeBatch(fb.db), del = fs.deleteField();
+    b.update(fs.doc(fb.db, 'services', s.id), on ? { archived: true, archivedAt: fs.serverTimestamp(), archivedBy: user.email, updatedAt: fs.serverTimestamp(), updatedBy: user.email }
+      : { archived: del, archivedAt: del, archivedBy: del, updatedAt: fs.serverTimestamp(), updatedBy: user.email });
+    b.set(sHistRef(fb, s.id), { at: fs.serverTimestamp(), by: user.email, name: s.name, changes: { archived: [!on, on] } });
+    sFlash = on ? 'sv_ar_done' : 'sv_ar_restored';
+    b.commit().catch(function () { sFlash = 'e_err'; render(); });
+    render();
+  }
+
+  /* ---- однократный импорт сервисов (с визиток) ---- */
+  function importServicesView() {
+    return '<div class="page"><h1><span class="ico">' + svg('services') + '</span>' + t('sv_imp_title') + '</h1><p class="lead">' + t('sv_imp_desc') + '</p>' +
+      '<p><label class="btn pick">' + t('imp_pick') + '<input id="impf" type="file" accept=".json,application/json" hidden></label></p>' +
+      '<div id="impr"></div><p><a class="back" href="#/services">' + t('s_services') + '</a></p></div>';
+  }
+  function bindImportServices() {
+    var inp = document.getElementById('impf'), out = document.getElementById('impr');
+    function note(k) { out.innerHTML = '<p class="msg">' + t(k) + '</p>'; }
+    function more(k) { out.insertAdjacentHTML('beforeend', '<p class="msg">' + t(k) + '</p>'); }
+    inp.addEventListener('change', function () {
+      var f = inp.files[0];
+      if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { check(rd.result); };
+      rd.onerror = function () { note('imp_file_err'); };
+      rd.readAsText(f);
+    });
+    function check(text) {
+      var data, L = SV(), fb = window.TSL_FB;
+      try { data = JSON.parse(text); } catch (e) { return note('imp_file_err'); }
+      var errs = L.validate(data), ss = Array.isArray(data.services) ? data.services : [];
+      var sum = L.summarize(ss), exp = data.expected || {}, ok = true, seen = {};
+      Object.keys(sum).concat(Object.keys(exp)).forEach(function (k) { seen[k] = 1; });
+      var rows = Object.keys(seen).sort().map(function (k) {
+        var has = k in exp, got = sum[k] || 0, good = !has || exp[k] === got;
+        if (!good) ok = false;
+        return '<tr' + (good ? '' : ' class="bad"') + '><td>' + esc(k) + '</td><td>' + got + '</td><td>' + (has ? exp[k] : '—') + '</td><td>' + (has ? (good ? '✔' : '✖') : '') + '</td></tr>';
+      });
+      var html = '<h2>' + t('imp_report') + '</h2><div class="tablewrap"><table class="rep"><tr><th>' + t('imp_c1') + '</th><th>' + t('imp_c2') + '</th><th>' + t('imp_c3') + '</th><th></th></tr>' + rows.join('') + '</table></div>' +
+        '<ul class="implist">' + ss.map(function (s) { return '<li><b>' + esc(s.name) + '</b> · ' + esc(countryText(s.country)) + (s.city ? ' · ' + esc(s.city) : '') + '</li>'; }).join('') + '</ul>';
+      if (errs.length) html += '<p class="msg">' + t('imp_errors') + '</p><ul class="errs">' + errs.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+      else html += ok ? '<p class="msg ok">' + t('imp_match') + '</p>' : '<p class="msg">' + t('imp_mismatch') + '</p>';
+      out.innerHTML = html;
+      if (errs.length || !ok) return;
+      if (!fb || !fb.fs) return more('imp_err');
+      fb.fs.getDoc(fb.fs.doc(fb.db, 'meta', 'importServices')).then(function (x) {
+        if (x.exists() || services.length) return more('sv_imp_already');
+        out.insertAdjacentHTML('beforeend', '<p><button type="button" class="btn" id="impw">' + t('imp_write') + '</button></p><p id="impm" class="msg"></p>');
+        document.getElementById('impw').addEventListener('click', function () { write(data); });
+      }, function () { more('imp_err'); });
+    }
+    function write(data) {
+      var fb = window.TSL_FB, fs = fb.fs, b = document.getElementById('impw'), m = document.getElementById('impm'), L = SV();
+      if (!window.confirm(t('sv_imp_confirm').replace('{n}', data.services.length))) return;
+      b.disabled = true; m.className = 'msg'; m.textContent = t('imp_wait');
+      var batch = fs.writeBatch(fb.db);
+      data.services.forEach(function (s) {
+        batch.set(fs.doc(fb.db, 'services', s.id), { name: L.tidy(s.name), legalName: L.tidy(s.legalName), country: s.country, city: L.tidy(s.city), address: L.tidy(s.address), nip: L.tidy(s.nip),
+          coords: s.coords || '', web: L.webList(s.web).join('\n'), services: s.services || '', review: '', repairs: '', rating: 0,
+          contacts: (s.contacts || []).map(function (c) { return { name: L.tidy(c.name), role: L.tidy(c.role), phones: c.phones || [], email: L.tidy(c.email) }; }),
+          source: 'wizytówki', createdAt: fs.serverTimestamp(), createdBy: user.email, updatedAt: fs.serverTimestamp() });
+      });
+      batch.set(fs.doc(fb.db, 'meta', 'importServices'), { done: true, count: data.services.length, at: fs.serverTimestamp() });
+      batch.commit().then(function () { m.className = 'msg ok'; m.textContent = t('sv_imp_done'); },
+        function () { b.disabled = false; m.className = 'msg'; m.textContent = t('imp_err'); });
+    }
+  }
+
   function render() {
     var r = route();
     document.documentElement.lang = lang;
@@ -1213,26 +1626,31 @@
     $out.hidden = !user;
     $out.setAttribute('aria-label', t('logout'));
     $out.title = t('logout');
-    $view.className = user && (r === 'fleet' || r.indexOf('fleet/') === 0 || r === 'drivers' || r.indexOf('drivers/') === 0) ? 'wide' : '';
+    $view.className = user && (r === 'fleet' || r.indexOf('fleet/') === 0 || r === 'drivers' || r.indexOf('drivers/') === 0 || r === 'services' || r.indexOf('services/') === 0) ? 'wide' : '';
     if (!user) {
       $nav.innerHTML = '';
       $view.innerHTML = user === undefined ? (failed ? failView() : splash()) : loginView();
       bindGuest();
       return;
     }
-    renderNav(r === 'import-drivers' ? 'drivers' : r === 'link-drivers' ? 'fleet' : r.split('/')[0]);
-    $view.innerHTML = (r === 'import' ? importView() : r === 'link-drivers' ? linkView() : r === 'import-drivers' ? importDriversView() : r === 'drivers' ? driversView() : r === 'drivers/new' ? drAddView() : r.indexOf('drivers/') === 0 ? driverView(r.slice(8)) : r === 'fleet' ? fleetView() : r === 'fleet/new' ? addView() : r.indexOf('fleet/') === 0 ? vehicleView(r.slice(6)) : r ? section(r) : home()) + (dbState ? '<p class="sync">' + t('db_' + dbState) + '</p>' : '');
+    renderNav(r === 'import-drivers' ? 'drivers' : r === 'import-services' ? 'services' : r === 'link-drivers' ? 'fleet' : r.split('/')[0]);
+    $view.innerHTML = (r === 'import' ? importView() : r === 'link-drivers' ? linkView() : r === 'import-drivers' ? importDriversView() : r === 'drivers' ? driversView() : r === 'drivers/new' ? drAddView() : r.indexOf('drivers/') === 0 ? driverView(r.slice(8)) : r === 'fleet' ? fleetView() : r === 'fleet/new' ? addView() : r.indexOf('fleet/') === 0 ? vehicleView(r.slice(6)) : r === 'import-services' ? importServicesView() : r === 'services' ? servicesView() : r === 'services/new' ? svAddView() : r.indexOf('services/') === 0 ? serviceView(r.slice(9)) : r ? section(r) : home()) + (dbState ? '<p class="sync">' + t('db_' + dbState) + '</p>' : '');
     if (r === 'import') bindImport();
     if (r === 'import-drivers') bindImportDrivers();
     if (r === 'link-drivers') bindLink();
     if (r === 'drivers') bindDrivers();
     if (r === 'drivers/new') bindDrAdd();
     else if (r.indexOf('drivers/') === 0) bindDriver(r.slice(8));
+    if (r === 'import-services') bindImportServices();
+    if (r === 'services') bindServices();
+    if (r === 'services/new') bindSForm(null);
+    else if (r.indexOf('services/') === 0) bindService(r.slice(9));
     if (r === 'fleet') bindFleet();
     if (r === 'fleet/new') bindAdd();
     else if (r.indexOf('fleet/') === 0) { bindVehicle(r.slice(6)); bindEdit(r.slice(6)); }
   }
 
+  $view.addEventListener('click', svCopy);
   $out.innerHTML = svg('logout');
   $out.addEventListener('click', function () { if (window.TSL_FB) window.TSL_FB.signOut(); });
   $lang.addEventListener('click', function (e) {
@@ -1241,12 +1659,13 @@
   });
   window.addEventListener('tsl-auth', function (e) {
     clearTimeout(timer); failed = false; user = e.detail.user;
-    if (user) { startFleet(); startDrivers(); } else { stopFleet(); stopDrivers(); dbState = ''; }
+    if (user) { startFleet(); startDrivers(); startServices(); } else { stopFleet(); stopDrivers(); stopServices(); dbState = ''; }
     render();
   });
   window.addEventListener('tsl-db', function (e) { dbState = e.detail.state; if (user) render(); });
   window.addEventListener('hashchange', function () {
-    flash = flashNext; flashNext = ''; dFlash = dFlashNext; dFlashNext = '';
+    flash = flashNext; flashNext = ''; dFlash = dFlashNext; dFlashNext = ''; sFlash = sFlashNext; sFlashNext = '';
+    if (sEditId && route() !== 'services/' + sEditId && !(sEditId === 'new' && route() === 'services/new')) { sEditId = null; sDraft = null; }
     if (dArchId && route() !== 'drivers/' + dArchId) { dArchId = null; dArchDraft = null; }
     if (dEditId && route() !== 'drivers/' + dEditId) { dEditId = null; dDraft = null; }
     if (archId && route() !== 'fleet/' + archId) { archId = null; archDraft = null; }

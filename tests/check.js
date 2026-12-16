@@ -2,7 +2,7 @@
 const fs = require('fs'), vm = require('vm'); let bad = 0;
 const ok = (c, m) => { if (!c) { console.log('FAIL:', m); bad++; } };
 const ctx = { window: {} }; vm.createContext(ctx);
-['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/driverlib.js', 'js/assignlib.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx));
+['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/driverlib.js', 'js/assignlib.js', 'js/servicelib.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx));
 const app = fs.readFileSync('js/app.js', 'utf8'), sw = fs.readFileSync('sw.js', 'utf8');
 new vm.Script(app); new vm.Script(sw);
 const D = ctx.window.TSL_I18N, C = ctx.window.TSL, S = ['fleet', 'drivers', 'protocols', 'parts', 'services'];
@@ -149,4 +149,31 @@ ok(m({ plate: 'X1', servicePhone: '+48600100200' }, '600 100') && !m({ plate: 'X
 ok(Array.isArray(C.info) && C.info.length === 4 && C.info.some(x => x === 'NIP 5911707706') && C.info.some(x => x === 'flota@complextsl.pl') && C.info.some(x => x === 'Patryk +48 532 476 404') && C.info.some(x => x === 'Mykola +48 888 320 559'), 'Наши данные: все четыре строки в config.js');
 ['ru', 'pl', 'en'].forEach(l => ok(D[l].ours, l + ': нет ключа ours'));
 ok(/\.ours\{display:none\}/.test(css) && /min-width:900px\)\{\s*\.ours\{display:block/.test(css), 'Наши данные: скрыто на телефоне, видно там, где есть боковая панель');
+// ---- сервисы ----
+const SL = ctx.window.TSL_SERVICES, idx2 = fs.readFileSync('index.html', 'utf8');
+ok(/servicelib/.test(sw) && /servicelib/.test(idx2) && idx2.indexOf('servicelib') < idx2.indexOf('js/app.js'), 'servicelib не подключён или подключён после app.js');
+ok(SL.cleanPhone('0033 6 99 08 15 23') === '+33699081523' && SL.phoneOk('+48 58 575 55 55') && !SL.phoneOk('662 030 243') && !SL.phoneOk('+48 12'), 'сервисы: телефоны (00 → +, нужен код страны)');
+ok(SL.phoneShow('+33699081523') === '+33 6 99 08 15 23' && SL.phoneShow('+48502539526') === '+48 502 539 526', 'сервисы: вид номера');
+ok(JSON.stringify(SL.phoneList('+48 1, +48 2;\n0033 3')) === '["+481","+482","+333"]', 'сервисы: список телефонов');
+ok(SL.coordsOk('54.3520, 18.6466') && SL.coordsOk('-33.9,151.2') && !SL.coordsOk('95,10') && !SL.coordsOk('abc') && !SL.coordsOk(''), 'сервисы: координаты');
+ok(SL.mapQuery({ address: '972 Route des Vignobles', city: '71680 Crêches-sur-Saône', country: 'FR' }) === '972 Route des Vignobles, 71680 Crêches-sur-Saône, France', 'сервисы: адрес для карты');
+ok(SL.mapQuery({ address: 'x', city: 'y', country: 'PL', coords: '54.1, 18.2' }) === '54.1,18.2' && SL.mapQuery({ country: 'PL' }) === '', 'сервисы: карта по координатам; без адреса карты нет');
+ok(SL.mapUrl('a b', 'ru').indexOf('https://maps.google.com/maps?q=a%20b') === 0 && /output=embed/.test(SL.mapUrl('a', 'pl')) && !/key=/.test(SL.mapUrl('a', 'pl')), 'сервисы: карта без ключа API');
+ok(SL.webUrl('www.margo.pl') === 'https://www.margo.pl' && SL.webUrl('javascript:alert(1)') === '' && SL.webUrl('http://a.pl') === 'http://a.pl', 'сервисы: сайты только http(s)');
+const S1 = { name: 'Margo', country: 'PL', city: 'Gdańsk', contacts: [{ name: 'Artur Żurawski', phones: ['+48514430453'] }], rating: 3 }, S2 = { name: 'Meca Class Auto', country: 'FR', city: 'Crêches-sur-Saône', contacts: [{ phones: ['+33699081523'] }], rating: 5 };
+const sm = (x, st) => SL.matches(x, Object.assign({ q: '', f: {} }, st));
+ok(sm(S1, { tab: 'pl' }) && !sm(S2, { tab: 'pl' }) && sm(S2, { tab: 'abroad' }) && !sm(S1, { tab: 'abroad' }), 'сервисы: вкладки по стране');
+ok(sm(S1, { q: 'zurawski' }) && sm(S1, { q: 'gdansk' }) && sm(S2, { q: '0699 08' }) && sm(S2, { q: 'creches' }) && !sm(S1, { q: 'meca' }), 'сервисы: поиск без польских/французских букв, по телефону с нулём');
+ok(sm(S2, { f: { stars: '4' } }) && !sm(S1, { f: { stars: '4' } }) && sm(S2, { f: { country: 'FR' } }) && !sm(S2, { f: { country: 'DE' } }), 'сервисы: фильтры звёзд и страны');
+ok(SL.sorted([S2, S1], 'name')[0] === S1 && SL.sorted([S1, S2], 'rating')[0] === S2, 'сервисы: сортировка');
+ok(SL.rating(7) === 0 && SL.rating('4') === 4 && SL.rating(undefined) === 0, 'сервисы: оценка 0-5');
+const okS = { id: 's1', name: 'A', country: 'PL', contacts: [{ phones: ['+48600100200'] }] };
+ok(SL.validate({ version: 1, services: [okS] }).length === 0, 'сервисы: корректный файл импорта');
+ok(SL.validate({ version: 1, services: [Object.assign({}, okS, { country: 'XX' })] }).length > 0 && SL.validate({ version: 1, services: [okS, Object.assign({}, okS, { id: 's2' })] }).length > 0 &&
+  SL.validate({ version: 1, services: [Object.assign({}, okS, { contacts: [{ phones: ['662 030 243'] }] })] }).length > 0, 'сервисы: плохой файл импорта отклоняется');
+ok(fs.readdirSync('.').every(f => !/services-import/i.test(f)), 'файл с визитками не должен лежать в проекте (репозиторий публичный)');
+(app.match(/t\('(sv_\w+)'/g) || []).forEach(x => { const k = x.slice(3, -1); ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)); });
+['sv_stars_hint', 'sv_stars_hint_clear', 'sv_copied', 'sv_tab_empty', 'sv_save_new', 'sv_req_name', 'sv_dup', 'sv_req_country', 'sv_req_coords', 'sv_req_phone', 'sv_req_email', 'sv_imp_already', 'sv_ar_done', 'sv_ar_restored', 'sv_arch_confirm', 'sv_ar_restore_confirm']
+  .forEach(k => ['ru', 'pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
+ok(/'tsl-v(\d+)'/.test(sw) && +sw.match(/'tsl-v(\d+)'/)[1] >= 15, 'sw: версия кэша поднята');
 console.log(bad ? bad + ' проблем(а)' : 'ВСЁ В ПОРЯДКЕ'); process.exit(bad ? 1 : 0);
