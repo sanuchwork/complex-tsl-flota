@@ -426,10 +426,10 @@ async function run(view, lang) {
     ok(commits === 1 && pd[3].status === 'draft' && !ops.some(o => o[1] === 'vehicles'), tag + 'черновик сохраняется без изменений авто');
     // список: черновик сверху, последние, просмотр и исправление
     const P = (id, o) => ({ id, data: () => Object.assign({ type: 'wydanie', who: 'Mykola', at: '2026-12-10T08:00', date: '2026-12-10', month: '2026-12', vehicleId: 'v1', plate: vs[0].plate, driverId: 'd3', driverName: 'Adam Nowak', mileage: 100000, items: { w_folder: { s: 'done', note: '' } }, note: '', status: 'done', problems: 0, open: 5 }, o) });
-    const list = [P('pDraft00000001', { status: 'draft', at: '2026-11-01T08:00' })].concat([1, 2, 3, 4, 5, 6, 7].map(i => P('pDone0000000' + i, { at: '2026-12-1' + i + 'T08:00', problems: i === 7 ? 1 : 0, items: i === 7 ? { w_state: { s: 'problem', note: 'rysa' } } : {} })));
+    const list = [P('pDraft00000001', { status: 'draft', at: '2026-11-01T08:00' })].concat([1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => P('pDone0000000' + i, { at: '2026-12-1' + i + 'T08:00', problems: i === 7 ? 1 : 0, items: i === 7 ? { w_state: { s: 'problem', note: 'rysa' } } : {} })).concat([P('pDone00000010', { at: '2026-12-20T08:00' }), P('pDone00000011', { at: '2026-12-21T08:00' })]));
     pSnapCbs.forEach(cb => cb({ docs: list })); ctx.location.hash = '#/protocols'; L.hashchange();
     const h = els.view.innerHTML;
-    ok(h.indexOf('pDraft00000001') > -1 && h.indexOf('pDraft00000001') < h.indexOf('pDone00000007') && h.includes('pDone00000002') && !h.includes('pDone00000001"'), tag + 'список: черновик сверху, только 6 последних');
+    ok(h.indexOf('pDraft00000001') > -1 && h.indexOf('pDraft00000001') < h.indexOf('pDone00000007') && h.includes('pDone00000002') && h.includes('pDone00000011') && !h.includes('pDone00000001"'), tag + 'список: черновик сверху, только 10 последних');
     ctx.location.hash = '#/protocols/pDone00000007'; L.hashchange();
     ok(els.view.innerHTML.includes('id="pedit"') && els.view.innerHTML.includes('rysa') && els.view.innerHTML.includes('href="#/fleet/v1"'), tag + 'просмотр протокола: пункты, проблема, ссылки');
     els.pedit.h.click(); ok(els.view.innerHTML.includes('id="psave"') && els.view.innerHTML.includes(D.p_edit_hint) && !els.view.innerHTML.includes('id="p_upd"'), tag + 'исправление: без обновления карточки');
@@ -439,11 +439,13 @@ async function run(view, lang) {
     ok(els.view.innerHTML.includes('id="pdone"') && els.view.innerHTML.includes('id="pdraft"'), tag + 'черновик открывается формой для продолжения');
     // архив за месяц
     protoDocs = list; ctx.location.hash = '#/protocols/archive'; L.hashchange(); await tick();
-    ok(els.pa_l.innerHTML.includes('pDone00000003') && els.pa_c.textContent.includes('8'), tag + 'архив: протоколы месяца');
+    ok(els.pa_l.innerHTML.includes('pDone00000003') && els.pa_c.textContent.includes('12'), tag + 'архив: протоколы месяца');
     els.pa_p.h.change({ target: { checked: true } }); ok(els.pa_l.innerHTML.includes('pDone00000007') && !els.pa_l.innerHTML.includes('pDone00000003'), tag + 'архив: только с проблемами');
     // карточка авто: последний пробег и блок протоколов; главная: копия данных
     ctx.location.hash = '#/fleet/v1'; L.hashchange(); ok(els.view.innerHTML.includes('id="phist"') && els.view.innerHTML.includes(D.p_last_km), tag + 'карточка авто: пробег и протоколы');
-    ctx.location.hash = '#/'; L.hashchange(); ok(els.view.innerHTML.includes('id="bkgo"'), tag + 'главная: кнопка копии данных');
+    ctx.location.hash = '#/protocols/archive'; L.hashchange(); ok(els.view.innerHTML.includes('id="bkgo"'), tag + 'копия протоколов - в архиве');
+    ctx.location.hash = '#/'; L.hashchange(); ok(!els.view.innerHTML.includes('id="bkgo"'), tag + 'на главной кнопки копии нет');
+    ctx.location.hash = '#/protocols'; L.hashchange(); ok(!els.view.innerHTML.includes('id="bkgo"'), tag + 'в разделе протоколов кнопки копии нет (только в архиве)');
   }
 }
 (async () => {

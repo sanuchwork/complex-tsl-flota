@@ -220,7 +220,7 @@ window.TSL_I18N = {
     p_trip: 'Рейс', p_trip_link: 'выдача', p_car_updated: 'Карточка авто обновлена', p_edit: 'Исправить', p_edited: 'Исправлено {date}', p_missing: 'Протокол не найден.',
     p_month: 'Месяц', p_search: 'Номер или водитель', p_all: 'Все', p_only_prob: 'Только с проблемами', p_found: 'Найдено: {n} из {m}', p_none_month: 'За этот месяц протоколов нет.',
     p_who_title: 'Кто был на авто в дату', p_who_go: 'Показать', p_who_none: 'На {plate} {date} закреплённого водителя нет.', p_who_hit: '{plate}, {date}:',
-    bk_title: 'Копия всех данных', bk_desc: 'Один файл со всеми данными приложения. Сохраняй его себе раз в месяц.', bk_go: 'Скачать копию', bk_busy: 'Собираю данные…', bk_done: 'Файл скачан.'
+    bk_title: 'Копия протоколов', bk_desc: 'Один файл со всеми протоколами. Сохраняй его себе раз в месяц.', bk_go: 'Скачать копию', bk_busy: 'Собираю протоколы…', bk_done: 'Файл скачан, протоколов: {n}.'
   },
   pl: {
     app: 'aplikacja robocza', home: 'Start', lang: 'Język', back: 'Wróć na start',
@@ -442,7 +442,7 @@ window.TSL_I18N = {
     p_trip: 'Trasa', p_trip_link: 'wydanie', p_car_updated: 'Karta auta zaktualizowana', p_edit: 'Popraw', p_edited: 'Poprawiono {date}', p_missing: 'Nie znaleziono protokołu.',
     p_month: 'Miesiąc', p_search: 'Numer lub kierowca', p_all: 'Wszystkie', p_only_prob: 'Tylko z problemami', p_found: 'Znaleziono: {n} z {m}', p_none_month: 'Brak protokołów w tym miesiącu.',
     p_who_title: 'Kto był na aucie w dniu', p_who_go: 'Pokaż', p_who_none: 'Na {plate} {date} nie było przypisanego kierowcy.', p_who_hit: '{plate}, {date}:',
-    bk_title: 'Kopia wszystkich danych', bk_desc: 'Jeden plik ze wszystkimi danymi aplikacji. Zapisuj go raz w miesiącu.', bk_go: 'Pobierz kopię', bk_busy: 'Zbieram dane…', bk_done: 'Plik pobrany.'
+    bk_title: 'Kopia protokołów', bk_desc: 'Jeden plik ze wszystkimi protokołami. Zapisuj go raz w miesiącu.', bk_go: 'Pobierz kopię', bk_busy: 'Zbieram protokoły…', bk_done: 'Plik pobrany, protokołów: {n}.'
   },
   en: {
     app: 'internal app', home: 'Home', lang: 'Language', back: 'Back to home',
@@ -664,6 +664,6 @@ window.TSL_I18N = {
     p_trip: 'Trip', p_trip_link: 'handover', p_car_updated: 'Vehicle card updated', p_edit: 'Correct', p_edited: 'Corrected {date}', p_missing: 'Protocol not found.',
     p_month: 'Month', p_search: 'Plate or driver', p_all: 'All', p_only_prob: 'Only with problems', p_found: 'Found: {n} of {m}', p_none_month: 'No protocols this month.',
     p_who_title: 'Who was on a vehicle on a date', p_who_go: 'Show', p_who_none: 'No assigned driver on {plate} on {date}.', p_who_hit: '{plate}, {date}:',
-    bk_title: 'Copy of all data', bk_desc: 'One file with all app data. Save it once a month.', bk_go: 'Download copy', bk_busy: 'Collecting data…', bk_done: 'File downloaded.'
+    bk_title: 'Copy of protocols', bk_desc: 'One file with all protocols. Save it once a month.', bk_go: 'Download copy', bk_busy: 'Collecting protocols…', bk_done: 'File downloaded, protocols: {n}.'
   }
 };

@@ -85,7 +85,7 @@
     return '<section class="hero"><div class="id"><img src="icons/emblem-white.png" alt=""><div><h1>' + C.name + '</h1><p>' + C.slogan + '</p></div></div>' +
       '<div class="stats"><div><div class="num">' + n + '</div><small>' + plural(n, t('cars')) + ' ' + t('inFleet') + '</small></div>' +
       '<div><div class="num">' + y + '</div><small>' + plural(y, t('years')) + ' ' + t('inBusiness') + '</small><small>' + since + '</small></div></div></section>' +
-      '<div class="grid">' + SECTIONS.map(tile).join('') + '</div>' + backupBlock();
+      '<div class="grid">' + SECTIONS.map(tile).join('') + '</div>';
   }
   function section(id) {
     return '<div class="page"><h1><span class="ico">' + svg(id) + '</span>' + t('s_' + id) + '</h1><p class="lead">' + t('d_' + id) + '</p>' +
@@ -1672,7 +1672,7 @@
       '<a class="btn small" href="#/protocols/new">+ ' + t('p_new') + '</a><a class="link" href="#/protocols/archive">' + t('p_archive') + '</a></div></div>' + (pFlash ? '<p class="msg ok" role="status">' + t(pFlash) + '</p>' : '');
     if (prState === '') return head + '<div class="splash"><p>' + t('loading') + '</p></div></div>';
     if (prState === 'error') return head + '<p class="msg">' + t('e_err') + '</p></div>';
-    var dr = PR().drafts(prDrafts), last = PR().latest(protos, 6);
+    var dr = PR().drafts(prDrafts), last = PR().latest(protos, 10);
     return head + (dr.length ? '<h2>' + t('p_drafts') + '</h2><div class="rows">' + dr.map(protoRow).join('') + '</div>' : '') +
       '<h2>' + t('p_latest') + '</h2>' + (last.length ? '<div class="rows">' + last.map(protoRow).join('') + '</div>' : '<p class="lead">' + t('p_none') + '</p>') +
       '<p><a class="btn small ghost" href="#/protocols/archive">' + t('p_archive_all') + '</a></p></div>';
@@ -1956,7 +1956,7 @@
       '<label class="chk"><input type="checkbox" id="pa_p"' + (pa.prob ? ' checked' : '') + '>' + t('p_only_prob') + '</label></div>' +
       '<p class="count" id="pa_c"></p><div class="rows" id="pa_l"></div>' +
       '<section class="esec pwho"><h2>' + t('p_who_title') + '</h2><div class="field"><label for="pw_p">' + t('p_plate') + '</label><input id="pw_p" type="text" list="pw_pl" autocomplete="off" value="' + esc(pa.wPlate) + '"><datalist id="pw_pl">' + plates + '</datalist></div>' +
-      '<div class="field"><label for="pw_d">' + t('as_date') + '</label><input id="pw_d" type="date" value="' + esc(pa.wDate) + '"></div><div class="ebtns wide"><button type="button" class="btn small" id="pw_go">' + t('p_who_go') + '</button></div><div class="wide" id="pw_out">' + pa.wOut + '</div></section></div>';
+      '<div class="field"><label for="pw_d">' + t('as_date') + '</label><input id="pw_d" type="date" value="' + esc(pa.wDate) + '"></div><div class="ebtns wide"><button type="button" class="btn small" id="pw_go">' + t('p_who_go') + '</button></div><div class="wide" id="pw_out">' + pa.wOut + '</div></section>' + backupBlock() + '</div>';
   }
   function paintArchive() {
     var l = document.getElementById('pa_l'), c = document.getElementById('pa_c');
@@ -1983,6 +1983,7 @@
     document.getElementById('pa_t').addEventListener('change', function (e) { pa.type = e.target.value; paintArchive(); });
     document.getElementById('pa_p').addEventListener('change', function (e) { pa.prob = e.target.checked; paintArchive(); });
     document.getElementById('pw_go').addEventListener('click', whoWasOn);
+    bindBackup();
     loadArchive();
   }
   function whoWasOn() {
@@ -2022,7 +2023,7 @@
     });
   }
 
-  // Копия всех данных одним файлом (бесплатные резервные копии Firebase недоступны).
+  // Копия всех протоколов одним файлом (бесплатные резервные копии Firebase недоступны). Кнопка - внизу архива.
   function backupBlock() { return '<section class="bkp"><div><b>' + t('bk_title') + '</b><p class="mut">' + t('bk_desc') + '</p></div><button type="button" class="btn small ghost" id="bkgo">' + t('bk_go') + '</button><p id="bkmsg" class="msg" role="status"></p></section>'; }
   function bindBackup() {
     var b = document.getElementById('bkgo');
@@ -2036,25 +2037,15 @@
   }
   function doBackup() {
     var fb = window.TSL_FB, fs = fb.fs, btn = document.getElementById('bkgo'), msg = document.getElementById('bkmsg');
-    var cols = ['vehicles', 'drivers', 'assignments', 'protocols', 'services', 'photos', 'meta'], subs = { vehicles: 1, drivers: 1, services: 1 };
     btn.disabled = true; msg.className = 'msg ok'; msg.textContent = t('bk_busy');
-    var out = { app: C.name, at: new Date().toISOString(), by: user.email, data: {} };
-    Promise.all(cols.map(function (c) {
-      return fs.getDocs(fs.collection(fb.db, c)).then(function (snap) {
-        out.data[c] = snap.docs.map(function (x) { var d = plain(x.data()); d._id = x.id; return d; });
-        if (!subs[c]) return null;
-        return Promise.all(snap.docs.map(function (x) {
-          return fs.getDocs(fs.collection(fb.db, c, x.id, 'history')).then(function (h) {
-            return h.docs.map(function (y) { var d = plain(y.data()); d._id = y.id; d._parent = c + '/' + x.id; return d; });
-          });
-        })).then(function (all) { out.data[c + '_history'] = [].concat.apply([], all); });
-      });
-    })).then(function () {
+    fs.getDocs(fs.collection(fb.db, 'protocols')).then(function (snap) {
+      var list = snap.docs.map(function (x) { var d = plain(x.data()); d.id = x.id; return d; }).sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
+      var out = { app: C.name, kind: 'protocols', at: new Date().toISOString(), by: user.email, count: list.length, protocols: list };
       var blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }), a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = 'complex-tsl-flota-' + today() + '.json';
+      a.href = URL.createObjectURL(blob); a.download = 'protokoly-' + today() + '.json';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
-      btn.disabled = false; msg.textContent = t('bk_done');
+      btn.disabled = false; msg.textContent = t('bk_done').replace('{n}', list.length);
     }, function () { btn.disabled = false; msg.className = 'msg'; msg.textContent = t('e_err'); });
   }
 
@@ -2088,7 +2079,6 @@
     else if (r.indexOf('services/') === 0) bindService(r.slice(9));
     if (r === 'protocols/archive') bindArchive();
     else if (r.indexOf('protocols/') === 0) bindProto(r.slice(10));
-    if (r === '') bindBackup();
     if (r === 'fleet') bindFleet();
     if (r === 'fleet/new') bindAdd();
     else if (r.indexOf('fleet/') === 0) { bindVehicle(r.slice(6)); bindEdit(r.slice(6)); }
