@@ -353,13 +353,12 @@ h1.dname{font-size:26px;margin:8px 0 10px}
 .sheet h2{border-bottom:1px solid var(--rule,#E4E8EE);padding-bottom:4px}
 .btx{flex:1;min-width:0;padding-top:4px;line-height:24px;overflow-wrap:anywhere;white-space:pre-wrap}
 .bempty{min-height:40px;padding-top:8px;color:var(--mut);font-size:14px}
-.bchk{flex:none;width:24px;height:24px;margin:5px 0 0 -34px;border:1.5px solid rgba(91,97,104,.35);border-radius:6px;background:rgba(255,255,255,.35);color:#1E8E45;display:grid;place-items:center;cursor:pointer;padding:0;position:relative}
+.bchk{flex:none;width:22px;height:22px;margin:6px 8px 0 -40px;border:1.5px solid rgba(91,97,104,.35);border-radius:6px;background:rgba(255,255,255,.35);color:#1E8E45;display:grid;place-items:center;cursor:pointer;padding:0;position:relative}
 .bchk::before{content:"";position:absolute;inset:-9px}
 .bchk:hover{border-color:rgba(30,142,69,.6)}
 .bchk[aria-pressed=true]{border-color:rgba(30,142,69,.5);background:rgba(30,142,69,.08)}
-.bchk svg{width:16px;height:16px;stroke-width:3}
-.bdot{flex:none;width:8px;height:8px;margin:12px 0 0 -26px;border-radius:50%;background:#A9AEB4}
-.bdot+.btx{margin-left:18px}
+.bchk svg{width:15px;height:15px;stroke-width:3}
+.bdot{flex:none;width:8px;height:8px;margin:13px 15px 0 -33px;border-radius:50%;background:#A9AEB4}
 .bdel{flex:none;width:36px;height:36px;border:0;border-radius:8px;background:none;color:var(--mut);display:grid;place-items:center;cursor:pointer;opacity:.7}
 .bdel:hover{opacity:1;color:#B3261E;background:rgba(179,38,30,.08)}
 .bdel svg{width:18px;height:18px}
