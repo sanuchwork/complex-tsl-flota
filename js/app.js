@@ -1686,7 +1686,8 @@
   }
   function pfVehicle() { return vById(pf.vehicleId); }
   function initUpd(v) {
-    pf.upd = { on: false, workStatus: v.workStatus || '', plannedDeparture: v.plannedDeparture || '', noDeparture: !!v.noDeparture };
+    // местоположение подсказываем по типу: выдача - «W trasie», приёмка - «Baza» (можно изменить, например на ASO)
+    pf.upd = { on: false, location: pf.type === 'wydanie' ? 'W trasie' : pf.type === 'odbior' ? 'Baza' : v.location || '', workStatus: v.workStatus || '', plannedDeparture: v.plannedDeparture || '', noDeparture: !!v.noDeparture };
   }
   function itemRow(it) {
     var x = pf.items[it.k] || {}, s = x.s || '', locked = it.auto && pf.upd && pf.upd.on;
@@ -1741,6 +1742,7 @@
     return '<section class="esec"><h2>' + t('p_upd_title').replace('{plate}', esc(v.plate)) + '</h2>' +
       '<label class="chk wide"><input type="checkbox" id="p_upd"' + (u.on ? ' checked' : '') + '>' + t('p_upd_on') + '</label>' +
       (u.on ? (changes.length ? '<p class="wide">' + esc(changes.join(' · ')) + '</p>' : '') +
+        '<div class="field"><label for="p_loc">' + t('l_loc') + '</label><input id="p_loc" data-u="location" type="text" list="pdl_loc" autocomplete="off" value="' + esc(u.location) + '">' + dlist('pdl_loc', 'location') + '</div>' +
         '<div class="field"><label for="p_ws">' + t('l_status') + '</label><select id="p_ws" data-u="workStatus">' + ws.map(function (o) { return opt(o[0], o[1], u.workStatus); }).join('') + '</select></div>' +
         '<div class="field"><label for="p_dep">' + t('l_dep') + '</label><input id="p_dep" data-u="plannedDeparture" type="date" value="' + esc(u.noDeparture ? '' : u.plannedDeparture) + '"' + (u.noDeparture ? ' disabled' : '') + '>' +
         '<label class="chk"><input type="checkbox" data-u="noDeparture"' + (u.noDeparture ? ' checked' : '') + '>' + t('dep_none') + '</label></div>' : '') + asg + '</section>';
@@ -1754,7 +1756,7 @@
         var ty = tb.getAttribute('data-type');
         if (pf.type === ty) return;
         if (pf.type && Object.keys(pf.items).length && !window.confirm(t('p_type_change'))) return;
-        pf.type = ty; pf.items = {};
+        pf.type = ty; pf.items = {}; if (pf.upd && !pf.upd.on) pf.upd = null;
         var v = pfVehicle(); if (v && !pf.driverTouched) pf.driverId = PR().defaultDriver(pf.type, v);
         return re();
       }
@@ -1854,8 +1856,10 @@
         }
         if (upd) {
           var u = pf.upd, dep = u.noDeparture ? '' : (DR().isDate(u.plannedDeparture) ? u.plannedDeparture : '');
-          p.carUpdate = { mileage: p.mileage, workStatus: u.workStatus, plannedDeparture: dep, noDeparture: !!u.noDeparture };
+          var loc = one(u.location);
+          p.carUpdate = { mileage: p.mileage, location: loc, workStatus: u.workStatus, plannedDeparture: dep, noDeparture: !!u.noDeparture };
           if (p.mileage !== v.mileage) { ch.mileage = [v.mileage == null ? '' : v.mileage, p.mileage]; vu.mileage = p.mileage; vu.mileageAt = p.date; }
+          if (loc !== (v.location || '')) { ch.location = [v.location || '', loc]; vu.location = loc; }
           if (u.workStatus !== (v.workStatus || '')) { ch.workStatus = [v.workStatus || '', u.workStatus]; vu.workStatus = u.workStatus; }
           if (dep !== (v.plannedDeparture || '')) { ch.plannedDeparture = [v.plannedDeparture || '', dep]; vu.plannedDeparture = dep; }
           if (!!u.noDeparture !== !!v.noDeparture) { ch.noDeparture = [!!v.noDeparture, !!u.noDeparture]; vu.noDeparture = !!u.noDeparture; }
@@ -1904,7 +1908,7 @@
     var trip = p.type === 'odbior' && p.tripFrom ? kv(t('p_trip'), esc([p.tripDays != null ? p.tripDays + ' ' + plural(p.tripDays, t('days')) : '', p.tripKm != null ? '+' + kmText(p.tripKm) : ''].filter(Boolean).join(' · ')) +
       ' <a href="#/protocols/' + esc(p.tripFrom) + '">' + t('p_trip_link') + '</a>') : '';
     var pair = p.type === 'wydanie' && p.odbiorId ? kv(t('p_odbior'), '<a href="#/protocols/' + esc(p.odbiorId) + '">' + esc(fmtAt(p.odbiorAt)) + '</a>') : '';
-    var cu = p.carUpdate ? kv(t('p_car_updated'), esc([p.carUpdate.mileage != null ? kmText(p.carUpdate.mileage) : '', t(p.carUpdate.workStatus ? 'ws_' + p.carUpdate.workStatus : 'ws_none'),
+    var cu = p.carUpdate ? kv(t('p_car_updated'), esc([p.carUpdate.mileage != null ? kmText(p.carUpdate.mileage) : '', p.carUpdate.location || '', t(p.carUpdate.workStatus ? 'ws_' + p.carUpdate.workStatus : 'ws_none'),
       p.carUpdate.noDeparture ? t('dep_none') : p.carUpdate.plannedDeparture ? fmtDate(p.carUpdate.plannedDeparture) : ''].filter(Boolean).join(' · '))) : '';
     return '<div class="page"><p><a class="back" href="#/protocols">' + t('s_protocols') + '</a></p>' + (pFlash ? '<p class="msg ok" role="status">' + t(pFlash) + '</p>' : '') +
       '<div class="phead"><h1>' + typeChip(p.type) + ' <b class="plate">' + esc(p.plate) + '</b></h1><div class="pact"><button type="button" class="btn small ghost" id="pedit">' + t('p_edit') + '</button></div></div>' +

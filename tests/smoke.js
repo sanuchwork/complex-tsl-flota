@@ -361,7 +361,7 @@ async function run(view, lang) {
   // протоколы (только на тестовых данных)
   if (!process.env.SMOKE_DATA && !process.env.SMOKE_DRIVERS) {
     const D = ctx.window.TSL_I18N[lang], vs = data.vehicles.map(v => Object.assign({ id: 'v' + v.internalNo }, v)), ds = ddata.drivers.map(d => Object.assign({}, d));
-    Object.assign(vs[0], { driverId: 'd3', driverName: 'Adam Nowak', assignId: 'a1', assignFrom: '2026-01-01', mileage: 100000 }); Object.assign(ds[2], { vehicleId: 'v1', plate: vs[0].plate, assignId: 'a1', assignFrom: '2026-01-01' });
+    Object.assign(vs[0], { driverId: 'd3', driverName: 'Adam Nowak', assignId: 'a1', assignFrom: '2026-01-01', mileage: 100000, location: 'Baza' }); Object.assign(ds[2], { vehicleId: 'v1', plate: vs[0].plate, assignId: 'a1', assignFrom: '2026-01-01' });
     const push = () => { snapCb({ docs: vs.map(v => ({ id: v.id, data: () => JSON.parse(JSON.stringify(v)) })) }); dSnapCb({ docs: ds.map(d => ({ id: d.id, data: () => Object.assign({}, d) })) }); };
     const pIn = (f, v) => els.pform.h.input({ target: { getAttribute: k => k === 'data-f' ? f : null, value: v } });
     const pCh = (f, v) => els.pform.h.change({ target: { getAttribute: k => k === 'data-f' ? f : null, value: v } });
@@ -388,6 +388,7 @@ async function run(view, lang) {
     ok(commits === 1 && pw && pw[3].type === 'wydanie' && pw[3].status === 'done' && pw[3].mileage === 101500 && pw[3].driverId === 'd1' && pw[3].who === 'Patryk' && pw[3].month === pw[3].at.slice(0, 7) && pw[3].problems === 1 && pw[3].items.w_equip.note === 'нет огнетушителя', tag + 'Wydanie записан целиком');
     const vu = ops.filter(o => o[0] === 'update' && o[1] === 'vehicles' && o[2] === 'v1')[0];
     ok(vu && vu[3].trip && vu[3].trip.protoId === 'auto' && vu[3].trip.mileage === 101500 && vu[3].mileage === 101500 && vu[3].workStatus === 'ready', tag + 'Wydanie: открыт рейс, карточка обновлена по отметке');
+    ok(vu[3].location === 'W trasie' && pw[3].carUpdate.location === 'W trasie' && ops.some(o => o[0] === 'set' && /history$/.test(o[1]) && o[3].changes.location && o[3].changes.location[1] === 'W trasie'), tag + 'Wydanie: местоположение «W trasie» по умолчанию, записано и в историю');
     ok(!ops.some(o => o[1] === 'assignments') && !ops.some(o => o[1] === 'drivers'), tag + 'временная замена водителя не меняет закрепление');
     ok(ops.some(o => o[0] === 'set' && /history$/.test(o[1]) && o[3].proto === 'auto' && o[3].changes.mileage[1] === 101500), tag + 'изменения карточки попали в её историю');
     ok(ctx.location.hash === '#/protocols', tag + 'после завершения - в список протоколов');
@@ -399,7 +400,14 @@ async function run(view, lang) {
     pIn('at', '2026-12-19T17:30'); pIn('mileage', '107900'); pCh('who', 'Mykola');
     els.pform.h.change({ target: { id: 'p_upd', checked: true, getAttribute: () => null } });
     ok(els.view.innerHTML.includes('data-it="o_status"') && /data-it="o_status"[^>]*disabled/.test(els.view.innerHTML), tag + 'пункт «обновить статус» отмечается сам при обновлении карточки');
-    els.pform.h.change({ target: { id: 'p_upd', checked: false, getAttribute: () => null } });
+    ok(els.view.innerHTML.includes('id="p_loc"') && els.view.innerHTML.includes('value="Baza"'), tag + 'Odbiór: поле местоположения, по умолчанию «Baza»');
+    els.pform.h.input({ target: { getAttribute: k => k === 'data-u' ? 'location' : null, value: '  ASO  Toyota ' } });
+    els.pform.h.change({ target: { getAttribute: k => k === 'data-u' ? 'plannedDeparture' : null, value: '2027-01-04', type: 'date' } });
+    { reset(); const snapOps = () => ops.slice(); els.pdone.h.click(); await tick();
+      const v2 = ops.filter(o => o[0] === 'update' && o[1] === 'vehicles')[0];
+      ok(v2 && v2[3].location === 'ASO Toyota' && v2[3].plannedDeparture === '2027-01-04' && v2[3].mileage === 107900, tag + 'Odbiór: местоположение, дата выезда и пробег обновлены одним нажатием'); }
+    reset(); push(); ctx.location.hash = '#/protocols/new'; L.hashchange();
+    pClick('data-type', 'odbior'); pIn('plate', vs[0].plate); pIn('at', '2026-12-19T17:30'); pIn('mileage', '107900'); pCh('who', 'Mykola');
     reset(); els.pdone.h.click(); await tick();
     const po = ops.filter(o => o[0] === 'set' && o[1] === 'protocols')[0], vo = ops.filter(o => o[0] === 'update' && o[1] === 'vehicles')[0];
     ok(commits === 1 && po[3].type === 'odbior' && po[3].tripFrom === 'pW1' && po[3].tripDays === 18 && po[3].tripKm === 6400 && po[3].open === 8, tag + 'Odbiór: рейс 18 дней и +6400 км, все пункты не отмечены');
