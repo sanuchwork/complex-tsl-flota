@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ГЛАВНЫЕ АККАУНТЫ: полный доступ всегда, их нельзя отключить из приложения.
+    // Впиши настоящие почты маленькими буквами, через запятую: ['a@firma.pl', 'b@firma.pl'].
+    // Почты вписывай только здесь, в консоли Firebase. В GitHub оставляй этот текст-заглушку.
+    function owner() {
+      return request.auth != null
+        && request.auth.token.email in ['ВСТАВЬ_СВОЮ_ПОЧТУ'];
+    }
+
+    // Остальные аккаунты: роль записана в базе, access/{почта}, поле role. Меняется в приложении: Ustawienia.
+    //   admin  - всё, включая аккаунты и восстановление из копии
+    //   editor - просмотр и правка всех разделов
+    //   notes  - просмотр + свои записи в листке «Notatki»
+    //   view   - только просмотр
+    function role() {
+      return get(/databases/$(database)/documents/access/$(request.auth.token.email)).data.role;
+    }
+    function admin()  { return owner() || (request.auth != null && role() == 'admin'); }
+    function editor() { return owner() || (request.auth != null && role() in ['admin', 'editor']); }
+    function reader() { return owner() || (request.auth != null && role() in ['admin', 'editor', 'notes', 'view']); }
+    function notes()  { return request.auth != null && role() == 'notes'; }
+
+    // Свою роль видит каждый (приложению нужно знать, какие кнопки показать), список и правка - только admin.
+    match /access/{mail} {
+      allow get: if request.auth != null && mail == request.auth.token.email;
+      allow read, delete: if admin();
+      allow create, update: if admin() && request.resource.data.role in ['admin', 'editor', 'notes', 'view'];
+    }
+
+    // Протоколы не удаляет НИКТО. Завершённый протокол нельзя вернуть в черновики.
+    match /protocols/{id} {
+      allow read: if reader();
+      allow create: if editor();
+      allow update: if editor() && (resource.data.status != 'done' || request.resource.data.status == 'done');
+    }
+
+    // Рабочие разделы: удаления нет (в приложении это «архив»).
+    match /vehicles/{id}    { allow read: if reader(); allow create, update: if editor(); }
+    match /drivers/{id}     { allow read: if reader(); allow create, update: if editor(); }
+    match /assignments/{id} { allow read: if reader(); allow create, update: if editor(); }
+    match /services/{id}    { allow read: if reader(); allow create, update: if editor(); }
+    match /parts/{id}       { allow read: if reader(); allow create, update: if editor(); }
+    match /suppliers/{id}   { allow read: if reader(); allow create, update: if editor(); }
+    match /partGroups/{id}  { allow read: if reader(); allow create, update: if editor(); }
+    match /meta/{id}        { allow read: if reader(); allow create, update: if editor(); }
+
+    // История изменений во всех разделах: только добавлять.
+    match /{path=**}/history/{id} { allow read: if reader(); allow create: if editor(); }
+
+    // Фото авто: заменить и удалить можно.
+    match /photos/{id} { allow read: if reader(); allow write: if editor(); }
+
+    // Листки на главной. Роль notes: только заметки и удалять только свои.
+    match /board/{id} {
+      allow read: if reader();
+      allow create: if editor() || (notes() && request.resource.data.list == 'notes' && request.resource.data.by == request.auth.token.email);
+      allow update: if editor();
+      allow delete: if editor() || (notes() && resource.data.list == 'notes' && resource.data.by == request.auth.token.email);
+    }
+
+    // Всё, что не перечислено выше, закрыто.
+  }
+}
