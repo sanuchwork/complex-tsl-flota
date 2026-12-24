@@ -622,8 +622,8 @@ html[data-theme=dark] .prz .btn[aria-pressed=true]{background:var(--red);color:#
 @media(min-width:700px){.acadd{grid-template-columns:1fr 220px auto;align-items:end}}
 html[data-theme=dark] .stsec select{border-color:#4A4F55}
 .setm{margin:18px 0 0;text-align:center}
-.nav .ours .setl{display:block;min-height:0;padding:0;font-size:14px;color:var(--red);font-weight:600;word-break:normal}
-html[data-theme=dark] .ours .setl{color:#F08C93}
+/* «Ustawienia» в меню - только на ПК; на телефоне в нижнем меню нет места, там ссылка внизу главной */
+@media(max-width:899px){.nav .navset{display:none}}
 @media(min-width:900px){.setm{display:none}}
 .bchk:disabled{cursor:default}
 .stsec textarea{width:100%;padding:10px 14px;border:1px solid #C9C3C2;border-radius:12px;font:400 16px/1.5 Inter,system-ui,sans-serif;color:var(--ink);background:var(--paper)}

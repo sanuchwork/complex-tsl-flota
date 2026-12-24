@@ -63,6 +63,7 @@ async function run(view, lang) {
   ok(!ops.length, tag + 'роль просмотра ничего не записывает');
   L['tsl-role']({ detail: { role: 'editor' } }); ctx.location.hash = '#/settings'; L.hashchange(); ok(els.view.innerHTML.includes('id="bka_go"') && !els.view.innerHTML.includes('id="rs_pick"') && !els.view.innerHTML.includes('id="acf"'), tag + 'editor: копия есть, восстановление и аккаунты - только admin');
   L['tsl-role']({ detail: { role: 'admin' } }); await tick(); ok(els.view.innerHTML.includes('id="rs_pick"') && els.view.innerHTML.includes('id="acf"'), tag + 'admin: все настройки');
+  ok(/class="navset" href="#\/settings" aria-current="page"/.test(els.nav.innerHTML) && els.nav.innerHTML.indexOf('#/services') < els.nav.innerHTML.indexOf('navset') && els.nav.innerHTML.indexOf('navset') < els.nav.innerHTML.indexOf('class="ours"') && !els.nav.innerHTML.includes('setl'), tag + 'Ustawienia в меню под сервисами');
   pSnapCbs.forEach(cb => cb({ docs: [] })); ctx.location.hash = ''; L.hashchange();
   ok(els.view.innerHTML.includes('class="hero"') && els.view.innerHTML.includes('>' + data.vehicles.length + '<'), tag + 'главная и счётчик');
   { const h = els.view.innerHTML;

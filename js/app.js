@@ -9,6 +9,7 @@
     protocols: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 14l2 2 4-4"/>',
     parts: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
     services: '<path d="M12 21s7-6.2 7-11.5A7 7 0 005 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+    settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     logout: '<path d="M9 4H5v16h4"/><path d="M16 8l4 4-4 4"/><path d="M20 12H9"/>',
     alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5"/><path d="M12 18h.01"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -108,7 +109,7 @@
     $nav.innerHTML = [''].concat(SECTIONS).map(function (id) {
       return '<a href="#/' + id + '"' + (id === r ? ' aria-current="page"' : '') + '>' + svg(id || 'home') +
         '<span>' + (id ? t('s_' + id) : t('home')) + '</span></a>';
-    }).join('') + ourInfo();
+    }).join('') + rw('<a class="navset" href="#/settings"' + (r === 'settings' ? ' aria-current="page"' : '') + '>' + svg('settings') + '<span>' + t('st_title') + '</span></a>') + ourInfo();
   }
   // Контакты фирмы лежат в базе (meta/company), а не в коде: код открыт всем, а базу видно только после входа.
   var ours = [], oursState = '', unsubO = null, oursDraft = null, oursMsg = '', oursOk = false;
@@ -142,7 +143,7 @@
   // Блок «Наши данные» внизу боковой панели (на телефоне скрыт: там вместо панели нижнее меню). Короткие строки сверху.
   function ourInfo() {
     var rows = ours.slice().sort(function (a, b) { return a.length - b.length; });
-    return '<aside class="ours" aria-label="' + esc(t('ours')) + '"><h2>' + t('ours') + '</h2>' + rows.map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') + rw('<p><a class="setl" href="#/settings">' + t('st_link') + '</a></p>') + '</aside>';
+    return '<aside class="ours" aria-label="' + esc(t('ours')) + '"><h2>' + t('ours') + '</h2>' + rows.map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') + '</aside>';
   }
   function tile(id) {
     return '<a class="tile" href="#/' + id + '"><span class="ico">' + svg(id) + '</span><b>' + t('s_' + id) + '</b><span class="desc">' + t('d_' + id) + '</span></a>';
@@ -153,7 +154,7 @@
     return '<section class="hero"><div class="id"><img src="icons/emblem-white.png" alt=""><div><h1>' + C.name + '</h1><p>' + C.slogan + '</p></div></div>' +
       '<div class="stats"><div><div class="num">' + n + '</div><small>' + plural(n, t('cars')) + ' ' + t('inFleet') + '</small></div>' +
       '<div><div class="num">' + y + '</div><small>' + plural(y, t('years')) + ' ' + t('inBusiness') + '</small><small>' + since + '</small></div></div></section>' +
-      '<div class="grid">' + SECTIONS.map(tile).join('') + '</div>' + boardHtml() + rw('<p class="setm"><a class="link" href="#/settings">' + t('st_link') + '</a></p>');
+      '<div class="grid">' + SECTIONS.map(tile).join('') + '</div>' + boardHtml() + rw('<p class="setm"><a class="link" href="#/settings">' + t('st_title') + '</a></p>');
   }
 
   /* ---- листки на главной: «Список задач» (с зелёной галочкой) и «Заметки» ---- */
