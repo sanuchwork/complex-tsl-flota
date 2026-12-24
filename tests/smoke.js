@@ -518,7 +518,8 @@ async function run(view, lang) {
     els.pform.h.change({ target: { getAttribute: k => k === 'data-u' ? 'plannedDeparture' : null, value: '2027-01-04', type: 'date' } });
     { reset(); const snapOps = () => ops.slice(); els.pdone.h.click(); await tick();
       const v2 = ops.filter(o => o[0] === 'update' && o[1] === 'vehicles')[0];
-      ok(v2 && v2[3].location === 'ASO Toyota' && v2[3].plannedDeparture === '2027-01-04' && v2[3].mileage === 107900, tag + 'Odbiór: местоположение, дата выезда и пробег обновлены одним нажатием'); }
+      const d2 = ops.filter(o => o[0] === 'update' && o[1] === 'drivers');
+      ok(v2 && v2[3].location === 'ASO Toyota' && !('plannedDeparture' in v2[3]) && d2.length === 1 && d2[0][2] === 'd1' && d2[0][3].plannedDeparture === '2027-01-04' && v2[3].mileage === 107900, tag + 'Odbiór: местоположение, дата выезда и пробег обновлены одним нажатием'); }
     reset(); push(); ctx.location.hash = '#/protocols/new'; L.hashchange();
     pClick('data-type', 'odbior'); pIn('plate', vs[0].plate); pIn('at', '2026-12-19T17:30'); pIn('mileage', '107900'); pCh('who', 'Mykola');
     reset(); els.pdone.h.click(); await tick();
@@ -585,6 +586,84 @@ async function run(view, lang) {
     ctx.location.hash = '#/protocols/archive'; L.hashchange(); ok(els.view.innerHTML.includes('id="bkgo"'), tag + 'копия протоколов - в архиве');
     ctx.location.hash = '#/'; L.hashchange(); ok(!els.view.innerHTML.includes('id="bkgo"'), tag + 'на главной кнопки копии нет');
     ctx.location.hash = '#/protocols'; L.hashchange(); ok(!els.view.innerHTML.includes('id="bkgo"'), tag + 'в разделе протоколов кнопки копии нет (только в архиве)');
+    // v38: дата выезда принадлежит водителю, авто показывает дату закреплённого водителя. Мини-база применяет записи по-настоящему.
+    {
+      const DB = {}; const car = (id, no, o) => { DB['vehicles/' + id] = V(no, 'TS' + no + 'AA', Object.assign({ driverName: '', location: 'Baza' }, o || {})); }, drv = (id, name, o) => { DB['drivers/' + id] = DRV(id, name, '+4860010030' + id.slice(1), '2020-01-10', 'PL', 'active', o); };
+      const iso = n => { const x = new Date(); x.setDate(x.getDate() + n); return ctx.window.TSL_DRIVERS.iso(x); }, D5 = iso(5), D9 = iso(9), D2 = iso(2), OLD = iso(-3);
+      car('v1', 1, { driverId: 'd1', driverName: 'Jan Alfa', assignId: 'a1', assignFrom: '2026-01-01', plannedDeparture: D5 });   // дата по-старому, в авто
+      car('v2', 2, { driverId: 'd2', driverName: 'Jan Beta', assignId: 'a2', assignFrom: '2026-01-01', noDeparture: true, workStatus: 'repair' });
+      car('v3', 3, { plannedDeparture: D9 }); car('v4', 4);
+      drv('d1', 'Jan Alfa', { vehicleId: 'v1', plate: 'TS1AA', assignId: 'a1', assignFrom: '2026-01-01' }); drv('d2', 'Jan Beta', { vehicleId: 'v2', plate: 'TS2AA', assignId: 'a2', assignFrom: '2026-01-01' }); drv('d3', 'Jan Gamma');
+      const col = c => Object.keys(DB).filter(k => k.startsWith(c + '/')).map(k => ({ id: k.split('/')[1], data: () => JSON.parse(JSON.stringify(DB[k])) }));
+      const send = () => { dSnapCb({ docs: col('drivers') }); snapCb({ docs: col('vehicles') }); };
+      const apply = () => { ops.forEach(([op, c, id, d]) => { if (!/^(vehicles|drivers)$/.test(c)) return; const x = DB[c + '/' + id]; Object.keys(d).forEach(k => { if (d[k] === 'DEL') delete x[k]; else x[k] = d[k]; }); }); };
+      const hist = c => ops.filter(o => o[0] === 'set' && o[1] === c + '/history').map(o => o[3].changes.plannedDeparture).filter(Boolean);
+      const commit = async f => { reset(); f(); await tick(); const h = { n: commits, v: ops.filter(o => o[1].endsWith('/history')).map(o => [o[1], o[3].changes.plannedDeparture]).filter(x => x[1]), ops: ops.slice() }; apply(); send(); return h; };
+      const at = id => { ctx.location.hash = '#/' + id; L.hashchange(); return els.view.innerHTML; };
+      const day = x => { const p = x.split('-').map(Number); return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short' }).format(new Date(p[0], p[1] - 1, p[2])); };
+      const line = plate => els.fl.innerHTML.split(/<a class="(?:row|card)/).filter(x => x.includes(plate))[0] || '';
+      const chipDay = plate => (/class="chip dep [^>]*>.*?<\/svg><span>([^<]*)</.exec(line(plate)) || [])[1] || '';
+      const setA = (a, v) => els.aspanel.h.input({ target: { getAttribute: k => k === 'data-a' ? a : null, value: v } });
+      const move = (vid, did) => commit(() => { at('fleet/' + vid); els.asset.h.click(); setA('driverId', did); setA('who', 'Mykola'); els.asok.h.click(); });
+      send(); at('fleet');
+      ok(chipDay('TS1AA').startsWith(day(D5)) && !chipDay('TS2AA') && chipDay('TS3AA').startsWith(day(D9)), tag + 'v38: старая дата из авто видна в списке без переноса');
+      ok(/dlink[^>]*>Jan Alfa<\/span><\/span><span class="chip dep/.test(line('TS1AA')), tag + 'v38: дата стоит сразу справа от имени');
+      els.fpanel.h.change({ target: { hasAttribute: () => false, id: 'fsort', value: 'dep' } });
+      ok(['TS1AA', 'TS3AA', 'TS2AA', 'TS4AA'].map(p => els.fl.innerHTML.indexOf(p)).every((x, i, a) => x > -1 && (!i || x > a[i - 1])), tag + 'v38: сортировка по выезду');
+      ok(at('drivers/d1').includes(D.l_dep), tag + 'v38: дата видна в карточке водителя');
+      at('fleet/v2'); els.asset.h.click(); setA('driverId', 'd1');
+      ok(els.asprev.innerHTML.includes('TS2AA') && els.asprev.innerHTML.split('<p>').length === 5, tag + 'v38: предпросмотр говорит, куда уйдёт дата'); els.asno.h.click();
+      // водителя d1 пересадили с v1 на v2 (v2 было «не планируется»)
+      let h = await move('v2', 'd1'); at('fleet');
+      ok(h.n === 1 && DB['drivers/d1'].plannedDeparture === D5 && DB['vehicles/v1'].plannedDeparture === '' && DB['vehicles/v2'].plannedDeparture === '' && DB['vehicles/v2'].noDeparture === false, tag + 'v38: дата сохранилась у водителя');
+      ok(!chipDay('TS1AA') && chipDay('TS2AA').startsWith(day(D5)), tag + 'v38: дата сама перешла в новое авто и исчезла из старого');
+      ok(h.v.some(x => x[1][0] === D5 && x[1][1] === '') && h.v.some(x => x[1][0] === '' && x[1][1] === D5), tag + 'v38: перенос даты записан в историю обоих авто');
+      // снять водителя: дата у него остаётся
+      h = await commit(() => { at('fleet/v2'); els.asclr.h.click(); setA('who', 'Mykola'); els.asok.h.click(); }); at('fleet');
+      ok(DB['drivers/d1'].plannedDeparture === D5 && !DB['drivers/d1'].vehicleId && !chipDay('TS2AA'), tag + 'v38: водителя сняли - дата у него, авто без даты');
+      // авто ждало без водителя со своей датой: водитель без даты её получает, водитель с датой сохраняет свою
+      h = await move('v3', 'd3'); ok(DB['drivers/d3'].plannedDeparture === D9 && DB['vehicles/v3'].plannedDeparture === '', tag + 'v38: дата свободного авто перешла водителю');
+      h = await move('v3', 'd1'); at('fleet'); ok(chipDay('TS3AA').startsWith(day(D5)) && DB['drivers/d3'].plannedDeparture === D9, tag + 'v38: у нового водителя своя дата, прежний сохранил свою');
+      // правка в карточке авто пишет водителю
+      const ef = (k, value) => els.eform.h.input({ target: { getAttribute: () => k, value, type: 'text' } });
+      h = await commit(() => { at('fleet/v3'); els.ebtn.h.click(); ef('plannedDeparture', D2); els.esave.h.click(); });
+      ok(h.n === 1 && DB['drivers/d1'].plannedDeparture === D2 && DB['vehicles/v3'].plannedDeparture === '' && h.v.length === 2, tag + 'v38: дата из формы авто записана водителю и в обе истории');
+      // пока форма открыта, дату изменил протокол: сохранение другого поля её не затирает
+      h = await commit(() => { at('fleet/v3'); els.ebtn.h.click(); DB['drivers/d1'].plannedDeparture = D9; send(); ef('notes', 'nowe'); els.esave.h.click(); });
+      ok(DB['drivers/d1'].plannedDeparture === D9 && DB['vehicles/v3'].notes === 'nowe', tag + 'v38: открытая форма не возвращает старую дату');
+      reset(); at('fleet/v3'); els.ebtn.h.click(); ef('plannedDeparture', '0202-01-01'); els.esave.h.click(); ok(commits === 0 && els.emsg.textContent === D.dep_req, tag + 'v38: опечатка в дате отклонена'); els.ecancel.h.click();
+      // правка в карточке водителя видна в авто
+      h = await commit(() => { at('drivers/d1'); els.debtn.h.click(); els.dform.h.input({ target: { getAttribute: () => 'plannedDeparture', value: D5 } }); els.desave.h.click(); }); at('fleet');
+      ok(h.n === 1 && chipDay('TS3AA').startsWith(day(D5)), tag + 'v38: дата из карточки водителя видна в списке авто');
+      // протокол
+      const chg = (a, v, ty) => els.pform.h.change({ target: { getAttribute: k => k === a ? v[0] : null, value: v[1], type: ty || 'date', checked: v[1] } });
+      const start = (ty, plate) => { at('protocols/new'); pClick('data-type', ty); pIn('plate', plate); pIn('mileage', '200000'); pCh('who', 'Mykola'); };
+      const tick1 = () => els.pform.h.change({ target: { id: 'p_upd', checked: true, getAttribute: () => null } });
+      start('odbior', 'TS3AA'); tick1(); ok(els.view.innerHTML.includes('id="p_dep" data-u="plannedDeparture" type="date" value="' + D5 + '"'), tag + 'v38: приёмка подставляет дату водителя');
+      h = await commit(() => { chg('data-u', ['plannedDeparture', D9]); els.pdone.h.click(); });
+      ok(DB['drivers/d1'].plannedDeparture === D9 && DB['vehicles/v3'].plannedDeparture === '' && h.ops.some(o => o[1] === 'protocols' && o[3].carUpdate.plannedDeparture === D9), tag + 'v38: дата из приёмки записана водителю, в протоколе осталась');
+      start('odbior', 'TS3AA'); pCh('driverId', 'd3'); tick1(); ok(els.view.innerHTML.includes('value="' + D9 + '"') && !els.view.innerHTML.includes('data-u="noDeparture"'), tag + 'v38: временная замена: дата водителя из протокола');
+      h = await commit(() => { chg('data-u', ['plannedDeparture', D2]); els.pdone.h.click(); }); at('fleet');
+      ok(DB['drivers/d3'].plannedDeparture === D2 && DB['drivers/d1'].plannedDeparture === D9 && chipDay('TS3AA').startsWith(day(D9)), tag + 'v38: временная замена не трогает дату закреплённого водителя');
+      start('odbior', 'TS4AA'); pCh('driverId', 'd3'); tick1(); els.pform.h.change({ target: { id: 'p_assign', checked: true, getAttribute: () => null } });
+      h = await commit(() => { chg('data-u', ['plannedDeparture', D5]); els.pdone.h.click(); }); at('fleet');
+      ok(DB['drivers/d3'].plannedDeparture === D5 && DB['vehicles/v4'].driverId === 'd3' && chipDay('TS4AA').startsWith(day(D5)), tag + 'v38: закрепление из протокола вместе с новой датой');
+      start('odbior', 'TS3AA'); tick1(); h = await commit(() => { chg('data-u', ['noDeparture', true], 'checkbox'); els.pdone.h.click(); });
+      ok(DB['drivers/d1'].plannedDeparture === '' && DB['vehicles/v3'].noDeparture === true && at('fleet/v3').includes(D.dep_none), tag + 'v38: «не планируется» снимает дату');
+      start('wydanie', 'TS4AA'); tick1(); ok(/id="p_dep"[^>]*value=""/.test(els.view.innerHTML), tag + 'v38: выдача: план выполнен, дата пустая');
+      h = await commit(() => els.pdone.h.click()); ok(DB['drivers/d3'].plannedDeparture === '' && DB['vehicles/v4'].location === 'W trasie', tag + 'v38: после выдачи даты нет');
+      DB['drivers/d3'].plannedDeparture = OLD; send(); at('fleet'); ok(!chipDay('TS4AA'), tag + 'v38: авто в трассе не показывается просроченным');
+      // дата по-старому (в авто): при снятии водителя переезжает к нему, не теряется
+      delete DB['drivers/d2'].plannedDeparture; Object.assign(DB['drivers/d2'], { vehicleId: 'v1', plate: 'TS1AA', assignId: 'a9', assignFrom: '' }); Object.assign(DB['vehicles/v1'], { driverId: 'd2', driverName: 'Jan Beta', assignId: 'a9', assignFrom: '', plannedDeparture: D9 }); send();
+      h = await commit(() => { at('fleet/v1'); els.asclr.h.click(); setA('who', 'Mykola'); els.asok.h.click(); });
+      ok(DB['drivers/d2'].plannedDeparture === D9 && DB['vehicles/v1'].plannedDeparture === '' && !DB['vehicles/v1'].driverId, tag + 'v38: старая дата из авто при снятии перешла водителю');
+      // увольнение и снятие авто с учёта
+      DB['drivers/d3'].plannedDeparture = D5; send();
+      h = await commit(() => { at('fleet/v4'); els.earch.h.click(); els.arpanel.h.change({ target: { getAttribute: k => k === 'data-a' ? 'reason' : null, value: 'sold' } }); els.arok.h.click(); });
+      ok(DB['drivers/d3'].plannedDeparture === D5 && DB['vehicles/v4'].archived === true && !DB['vehicles/v4'].driverId, tag + 'v38: авто продано, дата у водителя осталась');
+      h = await commit(() => { at('drivers/d3'); els.dearch.h.click(); els.darpanel.h.change({ target: { getAttribute: k => k === 'data-a' ? 'reason' : null, value: 'fired' } }); els.darok.h.click(); });
+      ok(DB['drivers/d3'].archived === true && DB['drivers/d3'].plannedDeparture === '', tag + 'v38: уволенный водитель без даты выезда');
+    }
   }
 }
 (async () => {

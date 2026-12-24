@@ -26,11 +26,23 @@
     if (f.now && now(v) !== f.now) return false;
     return true;
   }
-  function sorted(list, key) {
+  // Дата выезда для списка: null - показывать нечего. Авто в трассе с прошедшей датой уже выехало, это не просрочка.
+  // level: over - дата прошла, а авто ещё не выехало; ok - готово к выдаче; bad - осталось до 2 дней; warn - до недели.
+  function depInfo(v, date, today) {
+    if (!date || v.archived) return null;
+    var n = g.TSL_IMPORT.days(date, today);
+    if (n < 0 && now(v) === 'route') return null;
+    return { date: date, days: n, level: n < 0 ? 'over' : v.workStatus === 'ready' ? 'ok' : n <= 2 ? 'bad' : n <= 7 ? 'warn' : '' };
+  }
+  // key 'dep': ближайший выезд сверху; в один день - сначала то, что ещё не готово; без даты - в конце. dep(v) - дата выезда авто.
+  function sorted(list, key, dep, today) {
+    var m = {};
+    if (key === 'dep') list.forEach(function (v) { var x = depInfo(v, dep(v), today); m[v.internalNo] = x ? x.date + (v.workStatus === 'ready' ? 1 : 0) : '9999'; });
     return list.slice().sort(function (a, b) {
+      if (key === 'dep') { var p = m[a.internalNo], q = m[b.internalNo]; if (p !== q) return p < q ? -1 : 1; }
       if (key === 'insp') { var x = a.inspectionDue || '9999', y = b.inspectionDue || '9999'; if (x !== y) return x < y ? -1 : 1; }
       return a.internalNo - b.internalNo;
     });
   }
-  g.TSL_FLEET = { norm: norm, alnum: alnum, matches: matches, sorted: sorted, now: now };
+  g.TSL_FLEET = { norm: norm, alnum: alnum, matches: matches, sorted: sorted, depInfo: depInfo, now: now };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -313,4 +313,14 @@ vm.runInContext(fs.readFileSync('js/zlecenielib.js', 'utf8'), ctx);
   const bt = B.batches(Object.keys(many), many, 300, 4e6); ok(bt.every(b => b.length <= 300) && bt.reduce((n, b) => n + b.length, 0) === 702 && !bt.some(b => b.includes('photos/v1') && b.includes('photos/v2')), 'копия: пакеты в пределах лимитов базы');
 }
 
+{ // v38: дата планового выезда
+  const T = new Date(2026, 11, 24), C = (n, o) => Object.assign({ internalNo: n, location: 'Baza', workStatus: '' }, o || {});
+  const lv = (d, o) => { const x = F.depInfo(C(1, o), d, T); return x && x.level + x.days; };
+  ok(lv('') === null && lv('2026-12-24') === 'bad0' && lv('2026-12-26') === 'bad2' && lv('2026-12-27') === 'warn3' && lv('2026-12-31') === 'warn7' && lv('2027-01-01') === '8', 'выезд: срочность по дням');
+  ok(lv('2026-12-26', { workStatus: 'ready' }) === 'ok2' && lv('2026-12-23') === 'over-1' && lv('2026-12-23', { workStatus: 'ready' }) === 'over-1', 'выезд: готовое зелёное, прошедшая дата - просрочка');
+  ok(lv('2026-12-23', { location: ' W Trasie ' }) === null && lv('2027-01-02', { location: 'W trasie' }) === '9' && lv('2027-01-02', { archived: true }) === null, 'выезд: уже уехавшее авто не просрочено');
+  const D = { 1: '2027-01-10', 2: '', 3: '2026-12-26', 4: '2026-12-26', 5: '2026-12-20', 6: '2026-12-01', 7: '2027-01-02' }, L = [C(1), C(2), C(3, { workStatus: 'ready' }), C(4, { workStatus: 'repair' }), C(5), C(6, { location: 'W trasie' }), C(7)];
+  ok(F.sorted(L, 'dep', v => D[v.internalNo], T).map(v => v.internalNo).join() === '5,4,3,7,1,2,6', 'выезд: сортировка - ближайшие сверху, неготовое раньше готового, без даты в конце');
+  ok(F.sorted(L, 'no').map(v => v.internalNo).join() === '1,2,3,4,5,6,7', 'сортировка по номеру не изменилась');
+}
 console.log(bad ? bad + ' проблем(а)' : 'ВСЁ В ПОРЯДКЕ'); process.exit(bad ? 1 : 0);

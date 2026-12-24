@@ -212,8 +212,9 @@ h1.dname{font-size:26px;margin:8px 0 10px}
   .row.drow.darch{grid-template-columns:240px 1fr 730px}
   .row.drow .chips{grid-column:3}
 }
-@media(min-width:1400px){
-  .row.frow{grid-template-columns:220px 1fr 580px}
+@media(min-width:1520px){
+  .page.flist{width:1230px;max-width:none;margin-left:50%;transform:translateX(-50%)}
+  .row.frow{grid-template-columns:220px minmax(0,1fr) 580px}
   .row.frow.farch{grid-template-columns:220px 1fr 780px}
   .row.frow .chips{grid-column:3}
 }
@@ -628,3 +629,11 @@ html[data-theme=dark] .stsec select{border-color:#4A4F55}
 .bchk:disabled{cursor:default}
 .stsec textarea{width:100%;padding:10px 14px;border:1px solid #C9C3C2;border-radius:12px;font:400 16px/1.5 Inter,system-ui,sans-serif;color:var(--ink);background:var(--paper)}
 html[data-theme=dark] .stsec textarea{border-color:#4A4F55}
+
+/* дата планового выезда рядом с водителем */
+.wdep{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.chip.dep{white-space:nowrap}
+.kv dd .chip.dep{margin:0 6px;vertical-align:middle}
+.kv dd>small,.field>small{display:block}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:479px),(min-width:900px) and (max-width:1099px){.wdep .dw{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
