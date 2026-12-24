@@ -343,7 +343,7 @@ async function run(view, lang) {
     ok(els.view.className === 'wide' && els.view.innerHTML.includes('id="stabs"') && els.view.innerHTML.includes('🇵🇱 Polska <b>2</b>') && els.view.innerHTML.includes('<b>1</b></button>'), tag + 'сервисы: вкладки Polska / Zagranica со счётчиками');
     ok(cards() === 2 && els.slist.innerHTML.includes('Alfa Serwis') && !els.slist.innerHTML.includes('Gamma Auto'), tag + 'сервисы: во вкладке Polska только польские');
     ok(els.slist.innerHTML.indexOf('Alfa Serwis') < els.slist.innerHTML.indexOf('Beta Garage') && els.slist.innerHTML.includes('Alfa Serwis Sp. z o.o.'), tag + 'визитка: короткое название сверху, полное ниже, сортировка А-Я');
-    ok(els.slist.innerHTML.includes('data-copy="+48600100200"') && !els.slist.innerHTML.includes('href="tel:') && els.slist.innerHTML.includes('https://www.google.com/maps/dir/?api=1&amp;destination='), tag + 'визитка: на компьютере «Скопировать» и «Prowadź»');
+    ok((els.slist.innerHTML.match(/data-svshare="/g) || []).length === 1 && els.slist.innerHTML.includes('data-svshare="s1"') && els.slist.innerHTML.includes(D.zl_share) && !/data-copy|href="tel:|maps\/dir/.test(els.slist.innerHTML), tag + 'v39: на визитке одна кнопка «Поделиться»; у сервиса без адреса её нет');
     ok(!els.slist.innerHTML.includes('szybko <b>'), tag + 'сервисы: текст экранирован');
     els.stabs.h.click({ target: { closest: () => ({ getAttribute: () => 'abroad' }) } });
     ok(cards() === 1 && els.slist.innerHTML.includes('Gamma Auto') && els.view.innerHTML.includes('data-f="country"'), tag + 'сервисы: вкладка Zagranica и фильтр по стране');
@@ -355,7 +355,7 @@ async function run(view, lang) {
     ctx.location.hash = '#/services/s1'; L.hashchange();
     let v = els.view.innerHTML;
     ok(v.indexOf('Alfa Serwis Sp. z o.o.') < v.indexOf('<h1 class="dname">Alfa Serwis</h1>'), tag + 'карточка: полное название над коротким');
-    ok(v.includes('https://maps.google.com/maps?q=') && v.includes('output=embed') && v.includes('loading="lazy"') && v.includes('Gda%C5%84sk'), tag + 'карточка: встроенная карта по адресу, грузится лениво');
+    ok(v.includes('https://maps.google.com/maps?q=') && v.includes('output=embed') && v.includes('maps/dir/?api=1&amp;destination=') && v.includes('data-svshare="s1"') && v.includes('loading="lazy"') && v.includes('Gda%C5%84sk'), tag + 'карточка: встроенная карта по адресу, грузится лениво');
     ok(v.includes('+48 600 100 200') && v.includes('+48 581 112 233') && v.includes('mailto:jan@alfa.example.pl') && v.includes('href="https://alfa.example.pl"') && !v.includes('href="tel:'), tag + 'карточка: все телефоны, почта, сайт; без «Позвонить» на компьютере');
     ok(v.includes('data-star="5"') && v.includes('id="shist"') && !v.includes(D.sv_repairs + '</h2>') && v.includes(D.sv_review + '</h2>'), tag + 'карточка: звёзды, отзыв; у польского сервиса нет «Ремонтов»');
     els.sstars.h.click({ target: { closest: () => ({ getAttribute: () => '2' }) } }); await tick();
@@ -364,7 +364,7 @@ async function run(view, lang) {
     ok(ops.some(o => o[0] === 'update' && o[1] === 'services' && o[3].rating === 0), tag + 'звёзды: повторное нажатие той же звезды убирает оценку');
     ctx.navigator.userAgent = 'Android Mobile'; L.hashchange();
     ok(els.view.innerHTML.includes('href="tel:+48600100200"') && els.view.innerHTML.includes('href="tel:+48581112233"'), tag + 'карточка: на телефоне «Позвонить» у каждого номера');
-    ctx.location.hash = '#/services'; L.hashchange(); ok(els.slist.innerHTML.includes('href="tel:+48600100200"'), tag + 'визитка: на телефоне «Позвонить»');
+    ctx.location.hash = '#/services'; L.hashchange(); ok(els.slist.innerHTML.includes('data-svshare="s1"') && !els.slist.innerHTML.includes('href="tel:'), tag + 'v39: на телефоне на визитке тоже только «Поделиться»');
     ctx.navigator.userAgent = '';
     ctx.location.hash = '#/services/s3'; L.hashchange(); v = els.view.innerHTML;
     ok(v.includes(D.sv_repairs + '</h2>') && v.includes('GDA2036F') && v.includes('q=45.75%2C4.85') && v.includes('+33 6 39 98 15 23'), tag + 'заграничный: «Ремонты», карта по координатам, французский номер');

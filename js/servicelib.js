@@ -39,6 +39,13 @@
   // Встроенная карта Google без ключа API и без оплаты; навигация открывает Google Maps (на телефоне - приложение).
   function mapUrl(q, lang) { return q ? 'https://maps.google.com/maps?q=' + encodeURIComponent(q) + '&z=15&hl=' + (lang || 'pl') + '&output=embed' : ''; }
   function navUrl(q) { return q ? 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(q) : ''; }
+  // Метка места в Google Maps (без маршрута) - чтобы переслать водителю или коллеге.
+  function pinUrl(q) { return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : ''; }
+  // Сообщение «Поделиться»: название, адрес и ссылка на метку. Телефоны и личные заметки сюда не попадают.
+  function shareData(s, country) {
+    var place = [tidy(s.address), tidy(s.city), country || ''].filter(Boolean).join(', ');
+    return { title: tidy(s.name), text: [tidy(s.name), place].filter(Boolean).join('\n'), url: pinUrl(mapQuery(s)) };
+  }
   // Сайт: только http(s); без «http» в начале добавляется https://.
   function webUrl(w) {
     var s = tidy(w);
@@ -109,6 +116,6 @@
   }
 
   g.TSL_SERVICES = { COUNTRIES: COUNTRIES, EN: EN, norm: norm, tidy: tidy, isPL: isPL, cleanPhone: cleanPhone, phoneOk: phoneOk, phoneList: phoneList, phoneShow: phoneShow,
-    coordsOk: coordsOk, cleanCoords: cleanCoords, mapQuery: mapQuery, mapUrl: mapUrl, navUrl: navUrl, webUrl: webUrl, webList: webList, rating: rating,
+    coordsOk: coordsOk, cleanCoords: cleanCoords, mapQuery: mapQuery, mapUrl: mapUrl, navUrl: navUrl, pinUrl: pinUrl, shareData: shareData, webUrl: webUrl, webList: webList, rating: rating,
     matches: matches, sorted: sorted, validate: validate, summarize: summarize };
 })(typeof window !== 'undefined' ? window : globalThis);

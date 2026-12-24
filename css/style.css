@@ -260,6 +260,9 @@ h1.dname{font-size:26px;margin:8px 0 10px}
 .svlegal.big{font-size:14px;margin:8px 0 0}
 .svserv{margin:2px 0 0;font-size:14px;color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .svact{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 14px}
+.svact .btn,.maprow .btn{display:inline-flex;align-items:center}
+.svlink{align-content:start}
+.shmenu{display:flex;flex-wrap:wrap;gap:8px;flex-basis:100%}
 .btn.ghost{background:var(--paper);color:var(--red);border:1px solid var(--red)}
 .btn svg{width:18px;height:18px;margin-right:6px}
 .stars{display:inline-flex;gap:1px;font-size:18px;line-height:1;color:#D9D3D1;white-space:nowrap}

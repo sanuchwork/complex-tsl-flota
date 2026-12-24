@@ -163,6 +163,11 @@ ok(JSON.stringify(SL.phoneList('+48 1, +48 2;\n0033 3')) === '["+481","+482","+3
 ok(SL.coordsOk('54.3520, 18.6466') && SL.coordsOk('-33.9,151.2') && !SL.coordsOk('95,10') && !SL.coordsOk('abc') && !SL.coordsOk(''), 'сервисы: координаты');
 ok(SL.mapQuery({ address: '972 Route des Vignobles', city: '71680 Crêches-sur-Saône', country: 'FR' }) === '972 Route des Vignobles, 71680 Crêches-sur-Saône, France', 'сервисы: адрес для карты');
 ok(SL.mapQuery({ address: 'x', city: 'y', country: 'PL', coords: '54.1, 18.2' }) === '54.1,18.2' && SL.mapQuery({ country: 'PL' }) === '', 'сервисы: карта по координатам; без адреса карты нет');
+{ // v39: «Поделиться» местом сервиса
+  const a = SL.shareData({ name: 'Alfa', address: 'ul. Testowa 1', city: 'Gdańsk', country: 'PL', review: 'sekret', contacts: [{ phones: ['+48600100200'] }] }, '');
+  ok(a.title === 'Alfa' && a.text === 'Alfa\nul. Testowa 1, Gdańsk' && a.url === 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('ul. Testowa 1, Gdańsk, Poland'), 'v39: сообщение: название, адрес, метка; без отзыва и телефонов');
+  ok(SL.shareData({ name: 'G', city: 'Lyon', country: 'FR', coords: '45.75, 4.85' }, 'Francja').url.endsWith('query=45.75%2C4.85'), 'v39: метка по точным координатам');
+}
 ok(SL.mapUrl('a b', 'en').indexOf('https://maps.google.com/maps?q=a%20b') === 0 && /output=embed/.test(SL.mapUrl('a', 'pl')) && !/key=/.test(SL.mapUrl('a', 'pl')), 'сервисы: карта без ключа API');
 ok(SL.webUrl('www.margo.pl') === 'https://www.margo.pl' && SL.webUrl('javascript:alert(1)') === '' && SL.webUrl('http://a.pl') === 'http://a.pl', 'сервисы: сайты только http(s)');
 const S1 = { name: 'Margo', country: 'PL', city: 'Gdańsk', contacts: [{ name: 'Artur Żytni', phones: ['+48600200400'] }], rating: 3 }, S2 = { name: 'Meca Class Auto', country: 'FR', city: 'Crêches-sur-Saône', contacts: [{ phones: ['+33639981523'] }], rating: 5 };

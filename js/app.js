@@ -1518,10 +1518,44 @@
   }
   function firstPhone(s) { var c = (s.contacts || []).filter(function (x) { return x.phones && x.phones.length; })[0]; return c ? c.phones[0] : ''; }
   function placeText(s) { return [s.city, s.country && !SV().isPL(s) ? cname(s.country) : ''].filter(Boolean).join(', '); }
+  // «Поделиться» местом сервиса: на телефоне сразу системное окно «кому и куда», на компьютере - выбор под кнопкой.
+  function shareBtn(s, cls) { return '<button type="button" class="btn small' + cls + '" data-svshare="' + esc(s.id) + '">' + svg('share') + t('zl_share') + '</button>'; }
+  function shareMsg(s) {
+    var d = SV().shareData(s, SV().isPL(s) || !s.country ? '' : cname(s.country));
+    return { title: d.title, text: d.text, url: d.url, all: d.text + '\n' + d.url };
+  }
+  function shareMenuHtml(s) {
+    var m = shareMsg(s), x = encodeURIComponent(m.all), nav = window.navigator;
+    return '<a class="btn small ghost" href="https://wa.me/?text=' + esc(x) + '" target="_blank" rel="noopener">WhatsApp</a>' +
+      '<a class="btn small ghost" href="mailto:?subject=' + esc(encodeURIComponent(m.title)) + '&amp;body=' + esc(encodeURIComponent(m.all.replace(/\n/g, '\r\n'))) + '">' + t('sv_sh_mail') + '</a>' +
+      '<button type="button" class="btn small ghost" data-shcopy="' + esc(s.id) + '">' + svg('copy') + t('dr_copy') + '</button>' +
+      (nav && nav.share ? '<button type="button" class="btn small ghost" data-shmore="' + esc(s.id) + '">' + t('sv_sh_more') + '</button>' : '');
+  }
+  function toggleShareMenu(btn, s) {
+    var open = btn.nextElementSibling && btn.nextElementSibling.classList.contains('shmenu');
+    Array.prototype.forEach.call(document.querySelectorAll('.shmenu'), function (x) { x.previousElementSibling.setAttribute('aria-expanded', 'false'); x.remove(); });
+    if (open) return;
+    btn.insertAdjacentHTML('afterend', '<div class="shmenu" role="group" aria-label="' + esc(t('zl_share')) + '">' + shareMenuHtml(s) + '</div>');
+    btn.setAttribute('aria-expanded', 'true');
+  }
+  function sysShare(s, fail) {   // вызывать прямо из нажатия, иначе Safari не разрешит
+    var m = shareMsg(s);
+    window.navigator.share({ title: m.title, text: m.text, url: m.url }).catch(function (err) { if (!err || err.name !== 'AbortError') fail(); });
+  }
+  function onShare(e) {
+    var el = e.target && e.target.closest ? e.target : null;
+    var b = el && el.closest('[data-svshare]'), c = el && el.closest('[data-shcopy]'), o = el && el.closest('[data-shmore]');
+    var s = b ? svById(b.getAttribute('data-svshare')) : c ? svById(c.getAttribute('data-shcopy')) : o ? svById(o.getAttribute('data-shmore')) : null;
+    if (!s) return;
+    if (b) {
+      if (isMobile() && window.navigator.share) sysShare(s, function () { toggleShareMenu(b, s); });
+      else toggleShareMenu(b, s);
+    } else if (c) copyText(shareMsg(s).all, function (ok) { c.textContent = t(ok ? 'sv_copied' : 'dr_copy_fail'); });
+    else sysShare(s, function () { o.textContent = t('sv_sh_fail'); });
+  }
   function svCard(s) {
-    var q = SV().mapQuery(s), ph = firstPhone(s), mob = isMobile();
-    var act = (ph ? (mob ? '<a class="btn small" href="tel:' + esc(SV().cleanPhone(ph)) + '">' + t('dr_call') + '</a>' : '<button type="button" class="btn small" data-copy="' + esc(SV().cleanPhone(ph)) + '">' + t('dr_copy') + '</button>') : '') +
-      (q ? '<a class="btn small ghost" href="' + esc(SV().navUrl(q)) + '" target="_blank" rel="noopener">' + t('sv_nav') + '</a>' : '');
+    var q = SV().mapQuery(s), ph = firstPhone(s);
+    var act = q ? shareBtn(s, '') : '';   // телефон и навигация - внутри карточки
     return '<article class="svc' + (s.archived ? ' sarch' : '') + '"><a class="svlink" href="#/services/' + esc(s.id) + '"><div class="svh"><b class="dname">' + esc(s.name) + '</b>' + starsRO(s.rating) + '</div>' +
       (s.legalName && s.legalName !== s.name ? '<div class="svlegal">' + esc(s.legalName) + '</div>' : '') +
       '<div class="chips">' + (s.archived ? chip('warn', 'alert', t('sv_ar_banner')) : '') + (placeText(s) ? chip('', 'pin', placeText(s)) : '') + (ph ? chip('', 'phone', SV().phoneShow(ph)) : '') + '</div>' +
@@ -1580,10 +1614,6 @@
       paintServices();
     });
     document.getElementById('sreset').addEventListener('click', function () { sv.f = {}; sv.q = ''; sv.sort = 'name'; render(); });
-    document.getElementById('slist').addEventListener('click', function (e) {
-      var b = e.target && e.target.closest ? e.target.closest('[data-copy]') : null;
-      if (b) copyText(b.getAttribute('data-copy'), function (ok) { b.textContent = t(ok ? 'sv_copied' : 'dr_copy_fail'); });
-    });
     paintServices();
   }
   function copyText(txt, done) {
@@ -1620,7 +1650,7 @@
     var q = SV().mapQuery(s);
     if (!q) return '<div class="svmap none"><p class="mut">' + t('sv_nomap') + '</p></div>';
     return '<div class="svmap"><iframe src="' + esc(SV().mapUrl(q, lang)) + '" title="' + esc(t('sv_map') + ': ' + s.name) + '" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>' +
-      '<p class="maprow"><a class="btn small" href="' + esc(SV().navUrl(q)) + '" target="_blank" rel="noopener">' + svg('pin') + t('sv_nav') + '</a>' + (SV().coordsOk(s.coords) ? '<small class="mut">' + t('sv_by_coords') + '</small>' : '') + '</p></div>';
+      '<p class="maprow"><a class="btn small" href="' + esc(SV().navUrl(q)) + '" target="_blank" rel="noopener">' + svg('pin') + t('sv_nav') + '</a>' + shareBtn(s, ' ghost') + (SV().coordsOk(s.coords) ? '<small class="mut">' + t('sv_by_coords') + '</small>' : '') + '</p></div>';
   }
   function serviceView(id) {
     var back = backLink('services');
@@ -3475,6 +3505,7 @@
   }
 
   $view.addEventListener('click', svCopy);
+  $view.addEventListener('click', onShare);
   $out.innerHTML = svg('logout');
   $out.addEventListener('click', function () { if (window.TSL_FB) window.TSL_FB.signOut(); });
   if ($fbar) $fbar.addEventListener('click', function (e) {

@@ -1,5 +1,5 @@
 // Сначала сеть, при отсутствии интернета - кэш. Смена версии V сбрасывает старый кэш.
-var V = 'tsl-v38';
+var V = 'tsl-v39';
 var A = ['index.html', 'css/style.css', 'js/config.js', 'js/polish.js', 'js/pl-words.txt', 'js/i18n.js', 'js/app.js', 'js/firebase.js', 'js/importlib.js', 'js/fleetlib.js', 'js/photolib.js', 'js/driverlib.js', 'js/assignlib.js', 'js/servicelib.js', 'js/partslib.js', 'js/protolib.js', 'js/zlecenielib.js', 'js/protodoc.js', 'js/ziplib.js', 'js/backuplib.js', 'icons/logo.png', 'manifest.webmanifest',
   'icons/emblem.png', 'icons/emblem-white.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', function (e) {
