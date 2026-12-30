@@ -2,7 +2,7 @@
 const fs = require('fs'), vm = require('vm'); let bad = 0;
 const ok = (c, m) => { if (!c) { console.log('FAIL:', m); bad++; } };
 const ctx = { window: {} }; vm.createContext(ctx);
-['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/driverlib.js', 'js/assignlib.js', 'js/servicelib.js', 'js/partslib.js', 'js/protolib.js', 'js/zlecenielib.js', 'js/protodoc.js', 'js/ziplib.js', 'js/backuplib.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx));
+['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/notelib.js', 'js/driverlib.js', 'js/assignlib.js', 'js/servicelib.js', 'js/partslib.js', 'js/protolib.js', 'js/zlecenielib.js', 'js/protodoc.js', 'js/ziplib.js', 'js/backuplib.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx));
 const app = fs.readFileSync('js/app.js', 'utf8'), sw = fs.readFileSync('sw.js', 'utf8');
 new vm.Script(app); new vm.Script(sw);
 const D = ctx.window.TSL_I18N, C = ctx.window.TSL, S = ['fleet', 'drivers', 'protocols', 'parts', 'services'];
@@ -66,7 +66,7 @@ ok(I.level('2027-01-12', T0) === 'red' && I.level('2027-01-13', T0) === 'yellow'
 ok(/fleetlib/.test(sw) && /fleetlib/.test(fs.readFileSync('index.html', 'utf8')), 'fleetlib не подключён');
 ok(!/href="#\/import"/.test(app), 'в интерфейсе не должно быть ссылки на импорт');
 ok(app.includes("blaszak_winda: 'Blaszak + winda'") && /blaszak_winda/.test(fs.readFileSync('js/importlib.js', 'utf8')), 'класс Blaszak + winda не добавлен');
-ok(/\.cards\{[^}]*grid-template-columns:minmax\(0,1fr\)/.test(css) && /min-width:640px\)\{\.cards\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/.test(css), 'сетка карточек: 1 колонка, от 640px 2 колонки');
+ok(/\.cards\{display:grid;grid-template-columns:minmax\(0,1fr\)/.test(css) && /min-width:640px\)\{\.cards\{grid-template-columns:repeat\(auto-fill,minmax\(max\(min\(320px/.test(css), 'сетка карточек: 1 колонка, от 640px 2, на широком экране 3');
 ok(!/imp_link/.test(app) && !/imp_link/.test(fs.readFileSync('js/i18n.js', 'utf8')), 'остатки кнопки импорта (imp_link)');
 const P = ctx.window.TSL_PHOTO, ph = fs.readFileSync('js/photolib.js', 'utf8');
 ctx.window.TSL_PHOTO = undefined; vm.runInContext(ph, ctx); const P2 = ctx.window.TSL_PHOTO;
@@ -120,7 +120,7 @@ ok(!/tel:' \+ [^;]*\.click|location\.href\s*=\s*['"]tel/.test(app), 'звоно�
 ok(/id="dcall" href="tel:/.test(app) && /isMobile\(\) \?/.test(app), 'кнопка «Позвонить» только на телефоне');
 ok(['dr_mo', 'dr_yr'].every(k => ['pl', 'en'].every(l => typeof D[l][k] === 'object')), 'склонения месяцев и лет');
 ['dr_search', 'dr_sort_name', 'dr_sort_desc', 'dr_sort_asc', 'dr_cit', 'dr_status', 'dr_nodata', 'dr_error', 'dr_none', 'dr_st_active', 'dr_st_flota', 'dr_st_sick', 'dr_st_leave', 'c_PL', 'c_UA', 'c_BY', 'dr_sen', 'dr_lt1', 'dr_name', 'dr_phone', 'dr_hire', 'dr_notes', 'dr_dismiss',
-  'dr_add', 'dr_add_title', 'dr_added', 'dr_save_new', 'dr_copy', 'dr_copied', 'dr_copy_fail', 'dr_call', 'dr_phone_hint', 'dr_req_name', 'dr_req_phone', 'dr_req_hire', 'dr_req_cit', 'dr_dup', 'dr_dup_arch', 'dr_dup_phone', 'dr_status_hint', 'dr_arch_btn', 'dr_arch_title', 'dr_arch_text', 'dr_arch_hint',
+  'dr_add', 'dr_add_title', 'dr_added', 'dr_save_new', 'dr_copy', 'dr_copied', 'dr_copy_fail', 'dr_call', 'dr_phone_hint', 'dr_req_name', 'dr_req_phone', 'dr_req_hire', 'dr_req_cit', 'dr_dup', 'dr_dup_arch', 'dr_status_hint', 'dr_arch_btn', 'dr_arch_title', 'dr_arch_text', 'dr_arch_hint',
   'dr_reason', 'dr_pick', 'dr_ar_fired', 'dr_ar_resigned', 'dr_ar_other', 'dr_ar_date', 'dr_ar_req_date', 'dr_ar_confirm', 'dr_ar_done', 'dr_ar_banner', 'dr_ar_restore', 'dr_ar_restore_confirm', 'dr_ar_restored', 'dr_archive', 'dr_back_active', 'dr_sen_to', 'dr_load_file', 'dr_imp_title', 'dr_imp_desc', 'dr_imp_confirm', 'dr_imp_done', 'dr_imp_already']
   .forEach(k => ['pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
 // закрепление авто за водителями
@@ -150,10 +150,32 @@ ok(as_keys.length >= 40, 'тексты закреплений');
 ok(!/'driverName', t\('l_driver'\), einp/.test(app), 'водитель не редактируется текстом в форме авто');
 
 ok(m({ plate: 'X1', servicePhone: '+48600100200' }, '600 100') && !m({ plate: 'X1', servicePhone: '+48600100200' }, '999 100') && !m({ plate: 'X1' }, '600100'), 'автопарк: поиск по служебному номеру');
-['l_sphone', 'e_req_sphone', 'e_dup_sphone', 's_add_phone'].forEach(k => ['pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
+['l_sphone', 'e_req_sphone', 's_add_phone', 'l_ext1', 'l_ext2', 'f_ext', 'f_ext_none', 'f_sort_ext', 'e_req_ext', 'n_title', 'n_new', 'n_none', 'n_insp', 'n_ext1', 'n_ext2', 'n_ext12', 'n_overdue', 'n_red', 'n_yellow', 'n_badge', 'dup_v', 'dup_d', 'dup_arch', 'dup_open', 'dup_force', 'dup_hint'].forEach(k => ['pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
 ok(!('info' in C) && !/\+48|NIP|@/.test(fs.readFileSync('js/config.js', 'utf8').replace(/\/\/.*$/gm, '')), 'телефоны, NIP и почта фирмы не должны быть в открытом коде (они в базе, meta/company)');
 ['pl', 'en'].forEach(l => ok(D[l].ours, l + ': нет ключа ours'));
 ok(/\.ours\{display:none\}/.test(css) && /min-width:900px\)\{\s*\.ours\{display:block/.test(css), 'Наши данные: скрыто на телефоне, видно там, где есть боковая панель');
+{ // v41: кадр фото
+  const R = P2.cropRect, near = (a, b) => Math.abs(a - b) < 0.01;
+  let r = R(1600, 1200, null); ok(r.x === 0 && r.y === 0 && r.w === 1600 && r.h === 1200 && r.s === 1, 'v41: без кадра фото целиком');
+  r = R(1200, 1600, { s: 1 }); ok(near(r.w, 1200) && near(r.h, 1600) && near(r.fw, 1600 * 4 / 3), 'v41: вертикальное фото тоже целиком');
+  r = R(1600, 1200, { s: 2, cx: 0, cy: 1 }); ok(near(r.x, 0) && near(r.y, 600) && near(r.w, 800) && near(r.h, 600), 'v41: кадр не выходит за край фото');
+  r = R(1600, 1200, { s: 99, cx: NaN }); ok(r.s === P2.MAXZ && r.cx === 0.5, 'v41: увеличение ограничено, мусор не ломает кадр');
+  ['ph_crop', 'ph_crop_hint', 'ph_zoomlvl', 'ph_whole', 'ph_crop_done', 'ph_changed'].forEach(k => ['pl', 'en'].forEach(l => ok(D[l][k], l + ': нет ключа ' + k)));
+}
+{ // v40: огнетушители, уведомления, чей номер
+  const N = ctx.window.TSL_NOTES, F = ctx.window.TSL_FLEET, T = new Date(2027, 0, 1), day = n => { const d = new Date(2027, 0, 1 + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const L = (a, o) => N.list([Object.assign({ id: 'v1', internalNo: 1 }, a)].concat(o || []), T);
+  ok([63, 62, 32, 31, 0, -1].map(n => (L({ inspectionDue: day(n) })[0] || {}).level || '').join() === ',yellow,yellow,red,red,overdue', 'v40: ступени 62 / 31 / просрочено');
+  ok(L({ ext1Due: day(40), ext2Due: day(40) }).map(x => x.kind).join() === 'ext12' && L({ ext1Due: day(40), ext2Due: day(10) }).map(x => x.kind + x.level).join() === 'ext2red,ext1yellow', 'v40: одинаковые даты - одно уведомление, срочное сверху');
+  ok(!L({ archived: true, inspectionDue: day(1) }).length && !L({}).length, 'v40: архив и пустые даты без уведомлений');
+  const y = L({ inspectionDue: day(62) }), seen = y.map(x => x.key), r = N.list([{ id: 'v1', inspectionDue: day(62) }], new Date(2027, 1, 1));
+  ok(!N.fresh(y, seen).length && r[0].days === 31 && N.fresh(r, seen).length === 1 && N.worst(y) === 'warn' && N.worst(r) === 'bad' && N.worst([]) === '', 'v40: прочитанное жёлтое снова новое, когда стало красным');
+  ok(F.extDue({ ext1Due: '2028-01-01', ext2Due: '2027-05-01' }) === '2027-05-01' && F.extDue({}) === '', 'v40: ближайшая дата огнетушителя');
+  ok(F.matches({ ext1Due: day(400) }, { f: { ext: 'none' } }, T) && !F.matches({ ext1Due: day(1), ext2Due: day(1) }, { f: { ext: 'none' } }, T) && F.matches({ ext1Due: day(20), ext2Due: day(400) }, { f: { ext: 'red' } }, T), 'v40: фильтр огнетушителей');
+  ok(F.sorted([{ internalNo: 1 }, { internalNo: 2, ext2Due: day(9) }], 'ext').map(x => x.internalNo).join() === '2,1', 'v40: сортировка по огнетушителям');
+  const O = [{ id: 'a', p: '+48 600', archived: true }, { id: 'b', p: '+48600' }];
+  ok(F.phoneOwner('+48 6 00', O, 'p', '').id === 'b' && F.phoneOwner('+48600', O, 'p', 'b').id === 'a' && !F.phoneOwner('', O, 'p', ''), 'v40: чей номер');
+}
 // ---- сервисы ----
 const SL = ctx.window.TSL_SERVICES, idx2 = fs.readFileSync('index.html', 'utf8');
 ok(/servicelib/.test(sw) && /servicelib/.test(idx2) && idx2.indexOf('servicelib') < idx2.indexOf('js/app.js'), 'servicelib не подключён или подключён после app.js');

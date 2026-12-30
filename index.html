@@ -22,7 +22,8 @@
 <body>
 <header class="top">
   <a class="brand" href="#/"><img src="icons/emblem.png" alt=""><span>complex tsl</span></a>
-  <div class="tools"><button id="theme" class="out" type="button"></button><div class="lang" id="lang" role="group"></div><button id="out" class="out" type="button" hidden></button></div>
+  <div class="tools"><button id="bell" class="out bell" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="bellbox" hidden></button><button id="theme" class="out" type="button"></button><div class="lang" id="lang" role="group"></div><button id="out" class="out" type="button" hidden></button></div>
+  <div id="bellbox" class="bellbox" role="region" hidden></div>
 </header>
 <div class="shell">
   <nav class="nav" id="nav"></nav>
@@ -34,6 +35,7 @@
 <script src="js/i18n.js"></script>
 <script src="js/importlib.js"></script>
 <script src="js/fleetlib.js"></script>
+<script src="js/notelib.js"></script>
 <script src="js/photolib.js"></script>
 <script src="js/driverlib.js"></script>
 <script src="js/assignlib.js"></script>

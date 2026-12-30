@@ -8,6 +8,15 @@
     if (norm(v.location).trim() === 'w trasie') return 'route';
     return v.driverId || String(v.driverName || '').trim() ? 'idle' : 'none';
   }
+  // Огнетушители: ближайшая из двух дат годности ('' - ни одной не записано).
+  function extDue(v) { return [v.ext1Due, v.ext2Due].filter(Boolean).sort()[0] || ''; }
+  // У кого уже записан этот телефон (сначала действующие, потом архив). list - авто или водители, field - поле с номером.
+  function phoneOwner(num, list, field, selfId) {
+    var dig = String(num || '').replace(/\D/g, '');
+    if (!dig) return null;
+    var m = list.filter(function (x) { return x.id !== selfId && String(x[field] || '').replace(/\D/g, '') === dig; });
+    return m.filter(function (x) { return !x.archived; })[0] || m[0] || null;
+  }
   function matches(v, st, today) {
     var f = st.f || {}, q = (st.q || '').trim();
     if (q) {
@@ -19,6 +28,7 @@
     if (f.status && (v.workStatus || 'none') !== f.status) return false;
     if (f.adblue && v.adblue !== f.adblue) return false;
     if (f.insp && g.TSL_IMPORT.level(v.inspectionDue, today) !== f.insp) return false;
+    if (f.ext && (f.ext === 'none' ? v.ext1Due && v.ext2Due : g.TSL_IMPORT.level(extDue(v), today) !== f.ext)) return false;   // none - не записана хотя бы одна дата
     if (f.body && v.bodyType !== f.body) return false;
     if (f.fwd && v.forwarder !== f.fwd) return false;
     if (f.urgent && !v.urgentNote) return false;
@@ -41,8 +51,9 @@
     return list.slice().sort(function (a, b) {
       if (key === 'dep') { var p = m[a.internalNo], q = m[b.internalNo]; if (p !== q) return p < q ? -1 : 1; }
       if (key === 'insp') { var x = a.inspectionDue || '9999', y = b.inspectionDue || '9999'; if (x !== y) return x < y ? -1 : 1; }
+      if (key === 'ext') { var s = extDue(a) || '9999', u = extDue(b) || '9999'; if (s !== u) return s < u ? -1 : 1; }
       return a.internalNo - b.internalNo;
     });
   }
-  g.TSL_FLEET = { norm: norm, alnum: alnum, matches: matches, sorted: sorted, depInfo: depInfo, now: now };
+  g.TSL_FLEET = { norm: norm, alnum: alnum, matches: matches, sorted: sorted, depInfo: depInfo, now: now, extDue: extDue, phoneOwner: phoneOwner };
 })(typeof window !== 'undefined' ? window : globalThis);

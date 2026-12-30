@@ -47,11 +47,11 @@ async function run(view, lang) {
     localStorage: { getItem: k => k === 'tsl.view' ? view : k === 'tsl.lang' ? lang : null, setItem() {} }, navigator: { language: 'pl' },
     location: { hash: '', protocol: 'file:' }, FileReader: function () { this.readAsText = f => { this.result = f.text; Promise.resolve().then(() => this.onload()); }; }, setTimeout: () => 0, clearTimeout() {}, console, Promise };
   vm.createContext(ctx);
-  ['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/photolib.js', 'js/driverlib.js', 'js/assignlib.js', 'js/servicelib.js', 'js/partslib.js', 'js/protolib.js', 'js/zlecenielib.js', 'js/protodoc.js', 'js/ziplib.js', 'js/backuplib.js', 'js/app.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }));
+  ['js/config.js', 'js/i18n.js', 'js/importlib.js', 'js/fleetlib.js', 'js/notelib.js', 'js/photolib.js', 'js/driverlib.js', 'js/assignlib.js', 'js/servicelib.js', 'js/partslib.js', 'js/protolib.js', 'js/zlecenielib.js', 'js/protodoc.js', 'js/ziplib.js', 'js/backuplib.js', 'js/app.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }));
   const tag = view + '/' + lang + ': ';
   L['tsl-auth']({ detail: { user: { email: 'x' } } });
   // v35: пока роль неизвестна - только просмотр; потом то же самое для ролей view и notes
-  const RW = /href="#\/(fleet|drivers|services|parts|protocols)\/new"|#\/import-|#\/parts\/h\/|#\/link-drivers|#\/settings|id="(ebtn|sadd|padd|pdel|asset|asclr|earch|erestore|debtn|dearch|derestore|sebtn|searchive|srestore|sstars|ptebtn|ptvar|ptarch|ptrestore|pedit|pdone|pdraft|bkgo)"|data-void=/;
+  const RW = /href="#\/(fleet|drivers|services|parts|protocols)\/new"|#\/import-|#\/parts\/h\/|#\/link-drivers|#\/settings|id="(ebtn|sadd|padd|pdel|pcrop|asset|asclr|earch|erestore|debtn|dearch|derestore|sebtn|searchive|srestore|sstars|ptebtn|ptvar|ptarch|ptrestore|pedit|pdone|pdraft|bkgo)"|data-void=/;
   const seen = () => els.view.innerHTML + els.nav.innerHTML + ['fl', 'dlist', 'slist', 'ptbody', 'pa_l', 'ahistbox'].map(k => (els[k] || {}).innerHTML || '').join('');
   const pages = ['', 'fleet', 'fleet/v1', 'fleet/v34', 'drivers', 'drivers/d1', 'services', 'services/s1', 'services/s3', 'parts', 'parts/p001', 'parts/p006', 'protocols', 'protocols/archive', 'protocols/pDraftView0001', 'protocols/pDoneView00001'];
   pSnapCbs.forEach(cb => cb({ docs: ['Draft', 'Done'].map(k => ({ id: 'p' + k + (k === 'Done' ? 'View00001' : 'View0001'), data: () => ({ type: 'odbior', who: 'Mykola', at: '2026-12-10T08:00', plate: 'GD1C206', vehicleId: 'v1', driverId: 'd1', driverName: 'X', mileage: 5, items: {}, status: k.toLowerCase() }) })) }));
@@ -179,6 +179,7 @@ async function run(view, lang) {
   const ty = (k, value) => els.eform.h.input({ target: { getAttribute: () => k, value, type: 'text' } });
   ty('servicePhone', '600100200'); els.esave.h.click(); ok(commits === 0 && els.emsg.textContent.length > 0, tag + 'служебный номер без «+» отклонён');
   ty('servicePhone', ' +48 600 100 200 '); els.esave.h.click(); await tick();
+  if (!process.env.SMOKE_DRIVERS) { ok(commits === 0 && els.emsg.innerHTML.includes('href="#/drivers/d3"') && els.emsg.innerHTML.includes('Adam Nowak') && els.emsg.innerHTML.includes('id="dupok"'), tag + 'v40: номер уже у водителя: имя, ссылка и «сохранить всё равно»'); els.dupok.h.click(); await tick(); }
   const sp = ops.filter(o => o[0] === 'update' && o[1] === 'vehicles' && o[2] === 'v' + vA.internalNo)[0];
   ok(sp && sp[3].servicePhone === '+48600100200' && Object.keys(sp[3]).filter(k => !/^updated/.test(k)).join() === 'servicePhone' && commits === 1, tag + 'сохраняется только служебный номер, очищенный');
   ok(ops.some(o => o[0] === 'set' && /history$/.test(o[1]) && o[3].changes.servicePhone && o[3].changes.servicePhone[1] === '+48600100200'), tag + 'номер записан в историю');
@@ -189,6 +190,14 @@ async function run(view, lang) {
   ctx.navigator.userAgent = 'Android Mobile'; L.hashchange(); ok(els.view.innerHTML.includes('href="tel:+48600100200"'), tag + 'на телефоне есть «Позвонить»'); ctx.navigator.userAgent = '';
   rs(); ctx.location.hash = '#/fleet/v' + vB.internalNo; L.hashchange(); els.ebtn.h.click();
   els.eform.h.input({ target: { getAttribute: () => 'servicePhone', value: '+48 600 100 200', type: 'text' } }); els.esave.h.click(); ok(commits === 0, tag + 'один служебный номер нельзя записать двум машинам');
+  ok(els.emsg.innerHTML.includes(vA.plate) && els.emsg.innerHTML.includes('href="#/fleet/v' + vA.internalNo + '"') && !els.emsg.innerHTML.includes('id="dupok"'), tag + 'v40: видно, у какой машины номер, и есть ссылка');
+  els.dupgo.h.click(); ctx.location.hash = '#/fleet/v' + vA.internalNo; L.hashchange(); ok(!els.view.innerHTML.includes('id="esave"'), tag + 'v40: открылась карточка другой машины');
+  ctx.location.hash = '#/fleet/v' + vB.internalNo; L.hashchange(); ok(els.view.innerHTML.includes('id="esave"') && els.view.innerHTML.includes('value="+48 600 100 200"'), tag + 'v40: после возврата введённое на месте');
+  els.eform.h.input({ target: { getAttribute: () => 'servicePhone', value: '', type: 'text' } }); els.eform.h.input({ target: { getAttribute: () => 'ext1Due', value: '0202-01-01', type: 'date' } }); els.esave.h.click(); ok(commits === 0, tag + 'v40: опечатка в дате огнетушителя отклонена');
+  els.eform.h.input({ target: { getAttribute: () => 'ext1Due', value: '2027-05-01', type: 'date' } }); els.esave.h.click(); await tick();
+  { const e = ops.filter(o => o[0] === 'update' && o[1] === 'vehicles')[0]; ok(e && e[3].ext1Due === '2027-05-01' && !('ext2Due' in e[3]) && commits === 1, tag + 'v40: дата огнетушителя сохранена'); }
+  ok(!els.bell.hidden && els.bell.className.includes('hot bad') && !els.bell.innerHTML.includes('undefined'), tag + 'v40: колокольчик горит'); els.bell.h.click();
+  ok(!els.bellbox.hidden && els.bellbox.innerHTML.includes('PK1361K') && !els.bellbox.innerHTML.includes('undefined'), tag + 'v40: список уведомлений'); els.bell.h.click(); ok(els.bellbox.hidden, tag + 'v40: список закрывается');
 
   // ---- водители ----
   const dd = ddata.drivers, DN = dd.length; let dops;
